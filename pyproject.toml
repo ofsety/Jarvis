@@ -8,8 +8,8 @@ version = "0.3.0"
 description = "Jarvis: personal desktop AI assistant for Windows (see ARCHITECTURE.md)"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
-authors = [{ name = "Alex" }]
+license = { text = "MIT" }
+authors = [{ name = "ofsety" }]
 dependencies = [
     # Desktop GUI (the only user interface).
     "PySide6-Essentials>=6.12.1",

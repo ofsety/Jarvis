@@ -195,6 +195,7 @@
 - [x] Spanish interface, prompts, tools, spoken commands, numbers in speech, wake word and voice
 - [x] Language switch on Home changes everything at once
 - [x] Styles as folders in data/styles
+- [x] «Пиксель» and «Классика» come in with their own figure when the window opens or the style is chosen
 - [ ] Not run live: Spanish pages of Spotify and the web chats, a real Spanish speaker at the microphone
 ## Next [OPEN]
 - [ ] English interface (answers and voice already work)

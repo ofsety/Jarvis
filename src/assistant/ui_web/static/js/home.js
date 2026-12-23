@@ -119,23 +119,29 @@
     let timer = 0, tips = 0, loaded = false;
 
     /** The opening move of the style: how the figure and the name come in. */
-    const arrive = () => {
+    const letters = () => {
       const kind = J.style(), done = () => [...word.children].forEach((el) => { el.style.transform = el.style.filter = el.style.opacity = ""; });
-      if (!J.moves()) { sphere.reveal = 1; return; }
-      if (kind === "pixel") {           // the sphere is drawn line by line while the letters drop in
-        anime.animate(sphere, { reveal: [0, 1], duration: 1700, ease: "inOutSine" });
+      if (!J.moves()) return;
+      if (kind === "pixel") {           // the letters drop in while the sphere is drawn
         anime.animate(word.children, { translateY: ["-1.1em", 0], opacity: [0, 1], duration: 620, delay: anime.stagger(75), ease: "steps(7)", onComplete: done });
-      } else if (kind === "classic") { // the ball lights up, the hoops open, its light finds the letters
-        anime.animate(sphere, { reveal: [0, 1], duration: 3000, ease: "linear" });
+      } else if (kind === "classic") { // the light of the ball finds the letters
         anime.animate(word.children, { opacity: [0, 1], filter: ["blur(18px)", "blur(0px)"], duration: 1300, delay: anime.stagger(130, { start: 500, from: "last" }), ease: "outSine", onComplete: done });
       } else {                          // any other style: the letters come up one by one
-        anime.animate(sphere, { reveal: [0, 1], duration: 1800, delay: 300, ease: "inOutSine" });
         anime.animate(word.children, { opacity: [0, 1], translateY: [22, 0], duration: 1700, delay: anime.stagger(150, { start: 250 }), ease: "outCubic", onComplete: done });
       }
     };
 
+    const arrive = () => {
+      if (!J.moves()) { sphere.reveal = 1; return; }
+      const how = { pixel: [1700, 0, "inOutSine"], classic: [3000, 0, "linear"] }[J.style()] || [1800, 300, "inOutSine"];
+      anime.animate(sphere, { reveal: [0, 1], duration: how[0], delay: how[1], ease: how[2] });
+      letters();
+    };
+
     return {
-      el: page, arrive, ready: refresh,
+      el: page, arrive, letters, sphere, ready: refresh,
+      /** Where the figure stands in the window: x, y, radius. */
+      seat() { const b = canvas.getBoundingClientRect(), o = sphere.opts; return [b.left + b.width * o.x, b.top + b.height * o.y, Math.min(b.width * (o.fitW || 1), b.height) * o.size]; },
       restyle() { seat(); style.set(J.style()); [...word.children].forEach((el) => { el._y = 0; el.style.transform = ""; el.style.setProperty("--near", 0); }); fit(); chart.restyle(); },
       enter() {
         fit(); sphere.start(); refresh(); load();

@@ -43,11 +43,13 @@
   J.changeLook = (look) => {
     const key = JSON.stringify(look);
     if (key === coming) return arriving;
-    coming = key;
+    coming = key; J.entrance.close();
     const big = J.look.style !== look.style || J.look.paper !== look.paper;
     return (arriving = arriving.then(async () => {
       if (J.look.font !== look.font || J.look.style !== look.style) await J.loadFonts(look);
-      if (big) await J.spread(() => J.applyLook(look)); else J.applyLook(look);
+      const enters = J.look.style !== look.style && current && current.name === "home" && !document.hidden && J.entrance.opens(look);
+      if (big) await J.spread(() => { if (enters) curtain(true); J.applyLook(look); }, enters); else J.applyLook(look);
+      if (enters) enter();
     }).catch((e) => console.error("look: " + e.message)));
   };
   J.setLook = async (patch) => { const next = await J.run("look.set", patch); if (next) await J.changeLook(next); };
@@ -78,7 +80,7 @@
     J.on("heard", (d) => { if (d.role === "user") J.heard = d.text; });
     J.on("look", J.changeLook);
     J.on("route", (name) => J.go(name));
-    J.on("closing", () => { if (J.backdrop.opens()) { J.backdrop.bare(true); curtain(true); }
+    J.on("closing", () => { if (J.backdrop.opens() || J.entrance.opens()) { J.entrance.close(); J.backdrop.bare(true); curtain(true); }
       requestAnimationFrame(() => requestAnimationFrame(() => J.call("window.away").catch(() => {}))); });
     J.on("opened", (d) => { if (d.greet) greet(); else { J.backdrop.bare(false); curtain(false); } });
     J.on("toast", (d) => J.toast(d.text));
@@ -90,12 +92,17 @@
     if (again) history.replaceState(null, "", location.pathname);
     const opening = document.hidden || again ? Promise.resolve() : J.backdrop.open();
     window.jarvisReady = true;
-    await opening;
-    curtain(false);
-    await J.go("home");
+    if (!document.hidden && !again && !J.backdrop.opens() && J.entrance.opens()) {
+      J.booted = true; await J.go("home", true); enter();
+    } else {
+      await opening;
+      curtain(false);
+      await J.go("home");
+    }
     J.emit("state", J.state);
     J.mini.start();
-    setTimeout(() => look.fonts.forEach(([k]) => J.loadFonts({ font: k })), 4000);   // so that «Оформление» opens ready
+    setTimeout(() => look.fonts.forEach(([k]) => J.loadFonts({ font: k })), 7000);   // so that «Оформление» opens ready
+    setTimeout(() => J.mini.warm(), 6000);          // and so that the other style comes in without a stop
     document.addEventListener("visibilitychange", () => {
       J.backdrop.sync();
       if (document.hidden) J.spheres().forEach((s) => s.stop());
@@ -103,11 +110,18 @@
     });
   }
 
-  /** The interface waits behind the opening video. */
-  function curtain(down) { if (!down && !stage.style.opacity) return; for (const el of [side, stage]) { el.style.transition = down ? "none" : "opacity 1.2s ease"; el.style.opacity = down ? 0 : ""; } }
+  /** The interface waits behind the opening. */
+  function curtain(down) {
+    if (!down && !stage.style.opacity) return;
+    const up = J.style() === "pixel" ? "opacity .42s steps(6)" : "opacity 1.2s ease";
+    for (const el of [side, stage]) { el.style.transition = down ? "none" : up; el.style.opacity = down ? .004 : ""; if (down) el.style.willChange = "opacity"; }      // not quite 0: then it is drawn beforehand and comes in without a stop
+  }
+  /** The entrance of a built-in style, over the main page that already waits behind the curtain. */
+  const enter = () => J.entrance.play(current.page, () => { curtain(false); setTimeout(() => { if (!stage.style.opacity) side.style.willChange = stage.style.willChange = ""; }, 1600); });
 
   /** The window was opened again: a style with an opening plays it, then the main screen comes in. */
   async function greet() {
+    if (current && !J.backdrop.opens() && J.entrance.opens()) { curtain(true); await J.go("home", true); stage.scrollTop = 0; enter(); return; }
     if (!J.backdrop.opens() || !current) { J.backdrop.bare(false); curtain(false); return; }
     const opening = J.backdrop.open();
     curtain(true);

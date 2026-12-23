@@ -66,5 +66,5 @@ J.packs.ice = {
 ```
 
 A pack can also replace `J.backdrop`, which puts something behind the interface and an opening before it: `opens()`,
-`open()` (a promise), `sync(page)` and `bare(on)`. The file names of the pack are in `J.look.files.ice`, their address is
+`open()` (a promise), `sync(page)` and `bare(on)`. The built-in styles have their own openings in `js/entrance.js`. The file names of the pack are in `J.look.files.ice`, their address is
 `styles/ice/<file>`.

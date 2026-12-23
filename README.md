@@ -53,7 +53,7 @@ commands. In English, Jarvis answers and speaks (say "Hey Jarvis"), but the inte
 - API keys are kept in one file outside the project and are hidden in the interface and in the logs.
 - Paid models are blocked in the configuration.
 
-**Look.** Two styles, ten base colors, any accent color, eleven font sets. You can add your own style as a folder:
+**Look.** Two styles, each with its own figure and opening animation, ten base colors, any accent color, eleven font sets. You can add your own style as a folder:
 [docs/STYLE_PACKS.md](docs/STYLE_PACKS.md).
 
 ## Requirements
@@ -80,7 +80,7 @@ Open a new PowerShell window afterwards. Git also brings Git Bash, which Jarvis 
 ### 2. The program
 
 ```powershell
-git clone <address of this repository> jarvis
+git clone https://github.com/ofsety/Jarvis.git jarvis
 cd jarvis
 python -m venv .venv
 .venv\Scripts\python -m pip install --upgrade pip
@@ -223,6 +223,10 @@ are in [DECISIONS.md](DECISIONS.md). Detailed notes in Russian: [providers and m
 
 **Adding a language.** The Russian text in the code is the key; translations are in
 `src/assistant/locales/<code>.json`. `tests/unit/test_languages.py` shows what is still missing.
+
+## License
+
+[MIT](LICENSE).
 
 ## Third-party parts
 

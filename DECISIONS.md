@@ -224,3 +224,10 @@ A style may contain material that cannot be published. Such a style is a
 folder in data/styles (not in git) and plugs into theme.py, the page and the
 chart through a small interface (docs/STYLE_PACKS.md). One commit serves every
 copy of the program; there is no private branch to keep in step.
+## D37. The entrance is drawn by the same figure
+The opening of a built-in style is not a video: the figure itself flies over an
+empty window and hands its state (turn, time, colors) to the one on Home, on the
+same grid of lines, so nothing jumps. Each frame waits for the graphics card
+(gl.finish): otherwise Qt sometimes took the page before the figure was on it,
+an empty frame in about every third opening. The shader of the other style is
+compiled in the background after the start, it takes over a second.

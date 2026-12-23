@@ -150,6 +150,7 @@ dialog { color: inherit; font: inherit; }
 .hero canvas { position: absolute; top: 0; right: 0; width: 68%; height: 100%; display: block; }
 .hero canvas.hot { cursor: pointer; }
 .hero canvas.no-webgl { display: none; }
+.entrance { position: fixed; inset: 0; z-index: 90; overflow: hidden; cursor: pointer; } .entrance canvas { position: absolute; display: block; }
 .hero-text { position: relative; z-index: 2; width: 47%; pointer-events: none; }
 .hero-text > * { pointer-events: auto; }
 .pick-style { position: absolute; z-index: 4; left: var(--gap); top: 24px; }

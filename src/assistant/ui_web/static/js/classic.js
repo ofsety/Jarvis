@@ -3,7 +3,7 @@
 window.JarvisClassic = `
 precision highp float;
 uniform vec2 uRes, uCenter, uLook; uniform float uScale;
-uniform float uTime, uSpin, uRims, uEnergy, uLevel, uReveal, uWave, uDark, uEdge;
+uniform float uTime, uSpin, uRims, uEnergy, uLevel, uReveal, uWave, uDark, uEdge, uMist;
 uniform vec3 uA, uB, uInk, uPaper;
 
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -105,6 +105,10 @@ void main(){
 
   if(r<1.+aa){
     float cover=(1.-smoothstep(1.-aa,1.+aa,r))*glass;
+    if(uMist>.001){                                        // seen from inside: wisps that thicken into the ball
+      vec2 f=q*4.2+vec2(uTime*.13,-uTime*.09); f+=1.1*vec2(fbm(f*.6+3.),fbm(f*.6-9.));
+      cover*=mix(1.,.16+.84*smoothstep(.18,.86,fbm(f)),uMist);
+    }
     vec3 n=vec3(q,zs);
     vec3 s=rotY(uSpin*.8)*n;
     float smoke=fbm(s.xy*2.1+vec2(uTime*.10,-uTime*.16)+s.z)*.6+fbm(s.yz*3.3-uTime*.07)*.4;
@@ -131,7 +135,7 @@ void main(){
   // nothing is cut by the border of the canvas
   vec2 b=min(px,uRes-px)/uRes; if(uEdge<.5) b.x=px.x/uRes.x;
   float soft=smoothstep(0.,.16,b.x)*smoothstep(0.,.10,b.y);
-  acc*=soft;
+  acc*=max(soft,step(1.5,uEdge));
   acc.rgb+=(hash(gl_FragCoord.xy+fract(uTime))-.5)/255.*step(.002,acc.r+acc.g+acc.b);   // no bands in the soft glow
   acc=clamp(acc,0.,1.);
   acc.a=max(acc.a,max(acc.r,max(acc.g,acc.b)));          // valid over anything, the bright desktop included

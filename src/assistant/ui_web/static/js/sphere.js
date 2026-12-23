@@ -10,8 +10,8 @@
   const FRAG = `
 precision highp float;
 uniform vec2 uRes; uniform vec2 uCenter; uniform float uScale;
-uniform float uTime, uSpin, uRims, uEnergy, uLevel, uReveal, uRow, uPattern, uDrift, uWave, uDark;
-uniform vec3 uA, uB, uInk, uPaper; uniform vec2 uLook;
+uniform float uTime, uSpin, uRims, uEnergy, uLevel, uReveal, uRow, uPattern, uDrift, uWave, uDark, uFirst, uMid;
+uniform vec3 uScan; uniform vec3 uA, uB, uInk, uPaper; uniform vec2 uLook;
 
 float hash(float n){return fract(sin(n*127.1)*43758.5453);}
 float hash2(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
@@ -93,7 +93,7 @@ vec4 scene(vec2 xy, mat3 body){
 void main(){
   vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
   float row=floor(px.y/uRow), yc=(row+.5)*uRow;
-  float n=hash(row);
+  float id=row+uFirst, n=hash(id);                // the same line on another canvas has the same number
   float fy=(px.y-yc)/uRow;                       // -.5 .. .5 inside the line
   float yu=-(yc-uCenter.y)/uScale;
   float wob=uWave*sin(yu*9.-uTime*7.)*.028;       // speech shakes the lines
@@ -110,7 +110,7 @@ void main(){
   vec4 s=scene(vec2(xs,yu),body);
 
   // the picture is drawn line by line when the page opens
-  float order=clamp((yu+1.75)/3.5,0.,1.);
+  float order=mix(clamp((yu+1.75)/3.5,0.,1.),1.-clamp(abs(yu)/1.75,0.,1.),uMid);   // from the top, or from the middle
   float shown=smoothstep(0.,.10,uReveal*1.15-(1.-order)-n*.05);
 
   float dark=s.x;
@@ -136,10 +136,10 @@ void main(){
   if(abs(yu)<1. && s.w<.5 && x>edge){
     float len=(.35+2.6*n*n)*uDrift;
     float u=(x-edge)/len;
-    float cell=.10+.35*hash(row+7.);
+    float cell=.10+.35*hash(id+7.);
     float flow=x/cell-uTime*(.35+1.1*n);
-    float on=step(.34+u*.62,noise(flow*1.0+row*3.7));
-    float w=(1.-u)*(.16+.42*hash(row+3.));
+    float on=step(.34+u*.62,noise(flow*1.0+id*3.7));
+    float w=(1.-u)*(.16+.42*hash(id+3.));
     float line=(1.-smoothstep(w*.5-aa,w*.5+aa,abs(fy)))*on*step(u,1.)*step(.30,n);
     mask=max(mask,line);
   }
@@ -180,6 +180,9 @@ void main(){
   float solid=max(step(.5,s.w),max(clamp(mask,0.,1.),rim.y));
   float a1=max(solid,glow)*shown;
   if(solid<1.) col=mix(uA,mix(uInk,col,rim.y),clamp(max(mask,rim.y)/max(max(solid,glow),.001),0.,1.));
+  // the scan line of the entrance and its two halves: distance from the middle, half of the width, ink
+  float scan=uScan.z*step(abs(abs(px.y-uCenter.y)-uScan.x),uRow*.5)*step(abs(px.x-uRes.x*.5),uScan.y*uRes.x);
+  col=mix(col,uInk,scan); a1=max(a1,scan);
   gl_FragColor=vec4(col*a1,a1);
 }`;
 
@@ -238,6 +241,18 @@ void main(){
       if (this.gl) this.ok = this._use(kind);
     }
 
+    /** Let the video card prepare the picture of the other style in the background; it remembers the result. */
+    warm() {
+      const gl = this.gl, side = gl && gl.getExtension("KHR_parallel_shader_compile");
+      if (!side) return;                               // without it the page would stand still for a second
+      const pr = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, this.kind === "classic" ? FRAG : JarvisClassic]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(pr, s); }
+      gl.bindAttribLocation(pr, 0, "p"); gl.linkProgram(pr); gl.flush();
+      // it is remembered only after the first drawing (of nothing)
+      const ask = () => { if (gl.getProgramParameter(pr, side.COMPLETION_STATUS_KHR)) { gl.useProgram(pr); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.useProgram(this.programs[this.kind].id); } else setTimeout(ask, 150); };
+      setTimeout(ask, 150);
+    }
+
     _use(kind) {
       const gl = this.gl;
       const p = this.programs[kind] || (this.programs[kind] = this._program(kind === "classic" ? JarvisClassic : FRAG));
@@ -269,6 +284,8 @@ void main(){
       this.a = rgb(this.lights[this.state] || this.lights.wait); this.b = partner(this.a);
       Object.assign(this.cur, MOODS[this.state]);
     }
+    /** Go on exactly from where another figure is. */
+    take(s) { for (const k of ["spin", "rims", "time", "beat", "level", "_eased", "state"]) this[k] = s[k]; this.a = [...s.a]; this.b = [...s.b]; this.cur = { ...s.cur }; }
     setLevel(v) { this.targetLevel = Math.max(0, Math.min(1, v)); }
     pointer(x, y) { this.aim = [x, y]; }
 
@@ -292,7 +309,7 @@ void main(){
       const gl = this.gl, c = this.canvas, cur = this.cur, m = MOODS[this.state];
       const box = c.getBoundingClientRect();
       if (!box.width) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5, this.opts.dpr || 9);
       const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, w, h); }
 
@@ -317,10 +334,13 @@ void main(){
 
       const o = this.opts, u = this.u;
       gl.uniform1f(u.uDark, this.dark ? 1 : 0);
-      gl.uniform1f(u.uEdge, o.edge ? 1 : 0);
+      gl.uniform1f(u.uEdge, +(o.edge || 0)); gl.uniform1f(u.uMist, o.mist || 0);   // edge 0: soft on the left, 1: on all sides, 2: nowhere
       gl.uniform2f(u.uRes, w, h);
-      gl.uniform2f(u.uCenter, w * o.x, h * o.y);
-      gl.uniform1f(u.uScale, Math.min(w * (o.fitW || 1), h) * o.size);
+      const [x, y, scale] = o.at ? o.at.map((v) => v * dpr) : [w * o.x, h * o.y, Math.min(w * (o.fitW || 1), h) * o.size];
+      gl.uniform2f(u.uCenter, x, y);
+      gl.uniform1f(u.uScale, scale);
+      gl.uniform1f(u.uFirst, o.first || 0); gl.uniform1f(u.uMid, o.mid || 0);
+      const scan = o.scan || [0, 0, 0]; gl.uniform3f(u.uScan, scan[0] * dpr, scan[1], scan[2]);
       gl.uniform1f(u.uTime, this.time);
       gl.uniform1f(u.uSpin, this.spin); gl.uniform1f(u.uRims, this.rims);
       gl.uniform1f(u.uEnergy, cur.energy); gl.uniform1f(u.uLevel, this.level);

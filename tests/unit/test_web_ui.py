@@ -302,6 +302,21 @@ def test_page_loads_nothing_from_outside() -> None:
     assert ours.count("innerHTML") == 1  # icon constants only
 
 
+def test_every_built_in_style_has_an_entrance() -> None:
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    entrance = (STATIC / "js" / "entrance.js").read_text(encoding="utf-8")
+    assert page.index("js/sphere.js") < page.index("js/entrance.js") < page.index("js/main.js")
+    for style in ("pixel", "classic"):
+        assert re.search(rf"^    {style}: \{{$", entrance, re.M), style
+
+
+def test_figure_sets_only_what_the_shaders_know() -> None:
+    sphere = (STATIC / "js" / "sphere.js").read_text(encoding="utf-8")
+    shaders = sphere + (STATIC / "js" / "classic.js").read_text(encoding="utf-8")
+    declared = {n.strip() for line in re.findall(r"uniform \w+ ([^;]+);", shaders) for n in line.split(",")}
+    assert set(re.findall(r"\bu\.(u[A-Z]\w*)", sphere)) <= declared
+
+
 def test_static_handler_stays_inside() -> None:
     pytest.importorskip("PySide6.QtWebEngineCore")
     from assistant.ui_web.host import static_file

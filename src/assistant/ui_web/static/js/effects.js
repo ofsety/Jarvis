@@ -26,8 +26,14 @@
   }
 
   /** The new style spreads over the page from the place that was pressed. */
-  J.spread = async (apply) => {
+  J.spread = async (apply, plain) => {
     if (!J.moves() || !document.startViewTransition || document.hidden) { await apply(); return; }
+    if (plain) {                        // an entrance follows: only clear the page for it
+      const quick = document.startViewTransition(apply);
+      quick.ready.then(() => document.documentElement.animate({ opacity: [0, 1] }, { duration: 300, easing: J.style() === "pixel" ? "steps(5)" : "ease-out", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+      await quick.finished.catch(() => {});
+      return;
+    }
     const t = document.startViewTransition(apply), far = Math.hypot(Math.max(press.x, innerWidth - press.x), Math.max(press.y, innerHeight - press.y));
     await t.ready.catch(() => {});
     const kind = J.style(), at = `at ${press.x}px ${press.y}px`;
