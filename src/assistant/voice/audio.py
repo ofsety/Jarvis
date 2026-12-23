@@ -10,9 +10,11 @@ GUI shows an error instead of closing.
 from __future__ import annotations
 
 import logging
+import math
 import multiprocessing as _mp
 import struct
 import threading
+from array import array
 from enum import Enum
 from typing import Any
 
@@ -385,15 +387,12 @@ class AudioManager:
         """
         data = self.record(duration=duration)
         peak = rms = 0
-        if data:
-            try:
-                import audioop
-
-                width = self._config.format_bits // 8
-                peak = audioop.max(data, width)
-                rms = audioop.rms(data, width)
-            except Exception:
-                pass
+        width = self._config.format_bits // 8
+        # A cut-off last sample would not fit the array: drop it.
+        samples = array("i" if width == 4 else "h", data[:len(data) - len(data) % width])
+        if samples:
+            peak = max(max(samples), -min(samples))
+            rms = int(math.sqrt(sum(s * s for s in samples) / len(samples)))
         return {
             "bytes": len(data),
             "peak": peak,

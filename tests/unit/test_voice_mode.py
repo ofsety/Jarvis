@@ -247,17 +247,14 @@ class TestMeasureLevel:
         assert level["silent"] is True
 
     def test_reports_signal(self) -> None:
-        import audioop
-
         from assistant.voice.audio import AudioManager
 
         manager = AudioManager(AudioConfig())
         loud = b"\xff\x7f" * 4000
-        assert audioop.max(loud, 2) > 100
         manager.record = lambda duration=None: loud
         level = manager.measure_level()
         assert level["silent"] is False
-        assert level["peak"] > 100
+        assert level["peak"] == level["rms"] == 32767
 
     def test_empty_recording(self) -> None:
         from assistant.voice.audio import AudioManager
