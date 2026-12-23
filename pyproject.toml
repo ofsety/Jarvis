@@ -4,13 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "assistant"
-version = "0.1.0"
-description = "Personal modular desktop AI assistant (see ARCHITECTURE.md)"
+version = "0.3.0"
+description = "Jarvis: personal desktop AI assistant for Windows (see ARCHITECTURE.md)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
 authors = [{ name = "Alex" }]
-dependencies = []
+dependencies = [
+    # Desktop GUI (the only user interface).
+    "PySide6-Essentials>=6.12.1",
+    # Web interface inside the window (Chromium); since 6.12 it is a separate wheel.
+    "PySide6-Addons>=6.12.1",
+    "PySide6-WebEngine>=6.12.1",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -19,12 +25,47 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
 ]
+# Голос: запись с микрофона (PyAudio/PortAudio) и офлайн-резерв TTS (pyttsx3).
+# Распознавание и основной синтез — облачные (Groq, Cartesia) по HTTP, без SDK.
+voice = [
+    "PyAudio>=0.2.14",
+    "pyttsx3>=2.90",
+    # Речь как у человека: числа и единицы словами, склонение имён (офлайн-морфология).
+    "pymorphy3>=2.0",
+    # Голосовые сообщения в Telegram: кодирование OGG/Opus (libsndfile внутри колеса).
+    "soundfile>=0.12",
+]
+# Голосовая активация «Hey Jarvis» (локально, ONNX) и Silero VAD.
+wake = [
+    "openwakeword>=0.6",
+    "onnxruntime>=1.17",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    # «Джарвис» по-русски: офлайн-распознавание (модель vosk-model-small-ru, 45 МБ, скачивается сама).
+    "vosk>=0.3.45",
+    # Перебивание голосом: эхоподавление WebRTC AEC3 (локально, из пакета livekit).
+    "livekit>=1.4",
+]
+# Инструменты рабочего стола: монитор системы, окна/приложения, Telegram.
+desktop = [
+    "psutil>=5.9",
+    "pywin32>=306; sys_platform == 'win32'",
+    "telethon>=1.36",
+    "pycaw>=20240210; sys_platform == 'win32'",
+    "pillow>=10.0",
+    # Сертификат устройства для LocalSend (новые версии принимают файлы только по взаимному TLS).
+    "cryptography>=43",
+]
+# NVIDIA Riva ASR (gRPC). Optional: needs a function id in [stt.nvidia].
+nvidia-stt = [
+    "nvidia-riva-client>=2.15",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-assistant = ["py.typed"]
+assistant = ["py.typed", "config/*.toml", "locales/*.json", "ui_web/static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

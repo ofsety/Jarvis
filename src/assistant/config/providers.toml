@@ -1,0 +1,217 @@
+# Default provider configuration for Jarvis.
+#
+# Override any value in ~/.config/jarvis/jarvis.toml (same structure; tables
+# are merged, lists replace). API keys never go here: they live in
+# ~/.config/jarvis/secrets.env as PROVIDER_API_KEY_N.
+#
+# Model ids and capabilities were checked against the live APIs on
+# 2026-12-22 (tool calling verified with a real request). Providers change
+# their catalogues; the GUI "Проверить" button re-checks availability.
+
+[policy]
+# Never call a model or endpoint that is billed per request. OpenRouter
+# models must be ":free" (and zero-priced in the public catalogue).
+allow_paid = false
+
+[llm]
+# Fallback order. Each entry is "<provider>:<model id>".
+chain = [
+    "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "groq:openai/gpt-oss-120b",
+    "groq:qwen/qwen3.8-27b",
+    "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+    "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter:z-ai/glm-5.3:free",
+    "ollama:qwen3:4b",
+]
+# Automatic mode: these are asked first for everyday questions (they answer in
+# about a second). Work on code, projects, the terminal and long requests keep
+# the order of `chain`. A model picked by hand in the app always goes first.
+fast = [
+    "groq:openai/gpt-oss-120b",
+    "groq:qwen/qwen3.8-27b",
+    "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+]
+# When a model has been silent this long, ask the next one as well and take
+# the first answer (seconds, 0 = only after an error).
+hedge_after_s = 6
+# Compact the history when the estimated prompt reaches this share of the
+# model's input budget.
+compaction_threshold = 0.75
+# Messages always kept verbatim at the end of the context.
+keep_recent_messages = 8
+# Max output tokens requested from cloud models.
+max_output_tokens = 2048
+
+[providers.nvidia]
+enabled = true
+base_url = "https://integrate.api.nvidia.com/v1"
+timeout = 60
+# Free tier: about 40 requests/minute per account (see docs/PROVIDERS_AND_MEMORY.md).
+
+[providers.nvidia.models."nvidia/nemotron-3-ultra-550b-a55b"]
+tools = true
+context_window = 131072
+max_input_tokens = 32000
+
+[providers.nvidia.models."nvidia/nemotron-3.5-super-vl-120b-a12b"]
+tools = true
+context_window = 131072
+max_input_tokens = 32000
+
+[providers.nvidia.models."nvidia/nemotron-3.5-lightning-30b-a3b"]
+tools = true
+extra = { chat_template_kwargs = { enable_thinking = false } }
+context_window = 131072
+max_input_tokens = 32000
+
+[providers.nvidia.models."qwen/qwen4-35b-a3b"]
+tools = true
+context_window = 131072
+max_input_tokens = 32000
+
+[providers.groq]
+enabled = true
+base_url = "https://api.groq.com/openai/v1"
+timeout = 60
+# Free tier reports 8000 tokens/minute and 100 requests/day, counted for each
+# model separately: the input budget is kept well below that.
+limits_per_model = true
+
+[providers.groq.models."openai/gpt-oss-120b"]
+tools = true
+extra = { reasoning_effort = "low" }
+context_window = 131072
+max_input_tokens = 6000
+
+[providers.groq.models."qwen/qwen3.8-27b"]
+tools = true
+extra = { reasoning_effort = "none" }
+context_window = 131072
+max_input_tokens = 6000
+
+[providers.groq.models."openai/gpt-oss-20b"]
+tools = true
+context_window = 131072
+max_input_tokens = 6000
+
+[providers.openrouter]
+enabled = true
+base_url = "https://openrouter.ai/api/v1"
+timeout = 90
+free_only = true
+referer = ""
+title = "Jarvis"
+
+[providers.openrouter.models."nvidia/nemotron-3-ultra-550b-a55b:free"]
+tools = true
+context_window = 1000000
+max_input_tokens = 32000
+
+[providers.openrouter.models."z-ai/glm-5.3:free"]
+tools = true
+context_window = 1048576
+max_input_tokens = 32000
+
+[providers.ollama]
+enabled = true
+base_url = "http://127.0.0.1:11434"
+timeout = 900
+
+[providers.ollama.models."qwen3:4b"]
+tools = true
+context_window = 4096
+max_input_tokens = 4096
+
+[stt]
+order = ["groq", "cartesia", "nvidia"]
+language = "auto"
+
+[stt.groq]
+model = "whisper-large-v3-turbo"
+
+[stt.cartesia]
+model = "ink-whisper"
+
+[stt.nvidia]
+# NVIDIA Riva ASR over gRPC (needs `pip install nvidia-riva-client`).
+# The function id comes from the model page on build.nvidia.com; empty
+# disables the provider. Not verified: the public function ids tried on
+# 2026-12-22 were not reachable for this account.
+server = "grpc.nvcf.nvidia.com:443"
+function_id = ""
+
+[tts]
+order = ["cartesia", "pyttsx3"]
+
+[tts.cartesia]
+model = "sonic-3"
+api_version = "2026-03-01"
+sample_rate = 22050
+speed = "normal"
+# Voice ids per language (Cartesia public voices).
+[tts.cartesia.voices]
+ru = "1e4176b1-3db9-44d6-a601-4fe68b041942"  # Sergei - Steady Supporter
+en = ""
+uk = ""
+es = "13ff5deb-2591-42ad-a356-63a04e524411"  # Marcos - Steady Advisor (Spain)
+
+# --- Reply style ("фильтры общения") ----------------------------------------
+# Changed in Настройки → Стиль общения, or in conversation («отвечай короче»).
+[style]
+length = "normal"        # chat: short | normal | detailed
+voice_length = "short"   # spoken answers: short | normal | detailed
+tone = "friendly"        # friendly | business | butler | casual
+address = "ty"           # ty (на «ты») | vy (на «вы»)
+custom = ""              # your own rules, e.g. "без эмодзи, не извиняйся"
+
+# --- «Что на экране?» (vision, free tiers) ---------------------------------
+# First model that answers wins. The screenshot leaves the computer only when
+# you ask about the screen.
+[vision]
+chain = ["groq:qwen/qwen3.8-27b", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"]
+
+# --- Weather (Open-Meteo, no key) ------------------------------------------
+[weather]
+city = ""                # default city when you ask «какая погода?» without one
+
+# --- Confirmations ---------------------------------------------------------
+[permissions]
+# "high": ask only before irreversible or outward actions (delete, overwrite,
+# send a message, git push/reset, force close, Claude Code edits, rm/kill...).
+# "medium": ask before every change (writing files, installing, commits...).
+confirm = "high"
+
+# --- Hands-free voice (openWakeWord, local) ---------------------------------
+[voice]
+# Wake engines: "vosk" = offline recognition in the language of the interface
+# (Russian or Spanish Vosk model, ~40 MB, downloaded once to
+# ~/.config/jarvis/models), "openwakeword" = English "Hey Jarvis".
+wake_engines = ["vosk", "openwakeword"]
+# Words that wake Jarvis with the vosk engine (must be in its vocabulary; in Spanish
+# "jarvis" is used unless a word in Latin letters is listed here).
+wake_phrases = ["джарвис"]
+# Short sounds when Jarvis starts listening / stops.
+cues = true
+# Interrupting Jarvis while he speaks (voice/echo.py):
+#   "auto"       - just start talking; echo cancellation (WebRTC AEC3, local)
+#                  removes his own voice from the microphone, speakers are fine
+#   "headphones" - just start talking, no echo cancellation (with headphones)
+#   "wake"       - only «Джарвис» or Win+Alt interrupt
+barge_in = "auto"
+# How long you must talk over him before he stops, ms.
+barge_in_min_ms = 320
+# Global hotkeys: Win+Alt = listen (window stays hidden),
+# Win+Alt+Ctrl = open the window and listen.
+hotkeys = true
+wake_word = "hey_jarvis"
+# Detection threshold 0..1 (higher = fewer false wakes, may miss quiet speech).
+wake_threshold = 0.5
+# Silence that ends a phrase, ms.
+end_silence_ms = 900
+# Listen this long for speech after «Джарвис», Win+Alt or an answer; then
+# stop listening (a short sound) until the wake word again.
+continuation_s = 8
+# Start listening for "Hey Jarvis" when the app starts.
+autostart = false

@@ -1,3 +1,5 @@
 # Convenience export for classic pip workflows.
 # Source of truth: pyproject.toml
--e .[dev]
+# Install everything (dev tools, voice, wake word, desktop tools) with:
+#   pip install -r requirements.txt
+-e .[dev,voice,wake,desktop]

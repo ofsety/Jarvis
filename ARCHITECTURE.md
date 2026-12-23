@@ -1,5 +1,7 @@
 # AI Desktop Assistant — Architecture & Project Specification
 
+> **Current implementation (v0.3, 2026-12):** providers are NVIDIA, Groq, Cartesia and OpenRouter (free models only), plus local Ollama. Keys live in `~/.config/jarvis/secrets.env`; memory has four layers with checkpoints and cross-model handoff; the GUI is a PySide6 window with a local web page inside (QtWebEngine, `ui_web/`); hands-free voice uses a local openWakeWord "Hey Jarvis" with Silero VAD; desktop tools (apps/windows, Chrome via DevTools, Git Bash, VS Code, developer tools, Claude Code CLI, Telegram via Telethon, system monitor) classify risk per call. See [docs/PROVIDERS_AND_MEMORY.md](docs/PROVIDERS_AND_MEMORY.md) and [docs/TOOLS_AND_VOICE.md](docs/TOOLS_AND_VOICE.md). The sections below are the original specification; where they name other vendors, the implemented set above applies.
+
 ## 1. Project Overview
 
 This project is a personal desktop AI assistant written primarily in Python.
@@ -314,11 +316,10 @@ The exact interface is up to the developer, but all providers should expose a co
 
 Possible providers:
 
-- local models through Ollama or another local runtime;
-- Google Gemini;
-- OpenAI models;
-- Anthropic models;
-- other compatible providers.
+- local models through Ollama;
+- NVIDIA (build.nvidia.com, OpenAI-compatible API);
+- Groq (OpenAI-compatible API);
+- OpenRouter, free `:free` models only, as the last cloud fallback.
 
 Provider-specific code must stay inside the `llm/` package.
 
@@ -380,13 +381,13 @@ If a selected provider is unavailable, the router should be able to select anoth
 Example:
 
 ```text
-Primary: Gemini
+Primary: NVIDIA (Nemotron Ultra)
+       ↓ unavailable / rate limited
+Fallback: Groq (gpt-oss-120b, qwen3.8-27b)
        ↓ unavailable
-Fallback: OpenAI
+Fallback: OpenRouter (:free models)
        ↓ unavailable
-Fallback: Anthropic
-       ↓ unavailable
-Fallback: Local model
+Fallback: Local model (Ollama)
 ```
 
 However, fallback must respect task requirements.
@@ -789,12 +790,14 @@ with placeholders.
 Example:
 
 ```text
-OPENAI_API_KEY=
-GOOGLE_API_KEY=
-ANTHROPIC_API_KEY=
+# ~/.config/jarvis/secrets.env (outside the repository)
+NVIDIA_API_KEY_1=
+GROQ_API_KEY_1=
+CARTESIA_API_KEY_1=
+OPENROUTER_API_KEY_1=
 ```
 
-Actual `.env` files must be ignored by Git.
+Actual `.env`/secrets files must be ignored by Git; API keys are never stored in the project.
 
 ---
 

@@ -17,6 +17,10 @@ _REDACTED = "[REDACTED]"
 
 _PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9][A-Za-z0-9_-]{7,}"),
+    # Groq, NVIDIA and OpenRouter key shapes.
+    re.compile(r"\bgsk_[A-Za-z0-9]{8,}"),
+    re.compile(r"\bnvapi-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\bsk_car_[A-Za-z0-9_-]{8,}"),
     # KEY=value assignments; keeps the key name visible.
     re.compile(
         r"(?i)(?<![A-Z0-9])"
@@ -30,6 +34,15 @@ _PATTERNS = (
 
 def redact(text: str) -> str:
     out = text
+    # Exact values discovered by the secret store, whatever their shape.
+    try:
+        from assistant.config.secrets import registered_secrets
+
+        for secret in registered_secrets():
+            if secret in out:
+                out = out.replace(secret, _REDACTED)
+    except Exception:
+        pass
     def _sub(m: re.Match[str]) -> str:
         name = next((g for g in m.groups() if g), "")
         return f"{name}: {_REDACTED}" if name else _REDACTED
@@ -92,6 +105,13 @@ def setup_logging(settings: Settings) -> logging.Logger:
         "%(asctime)s %(levelname)-8s %(name)s: %(message)s",
         "%Y-%m-%d %H:%M:%S",
     ))
+    # The console shares the dialogue: routine INFO lines (registering tools,
+    # choosing a provider) would scroll the answer away. They stay in the log
+    # file, and only warnings and errors reach the terminal unless the user
+    # deliberately lowers the level with ASSISTANT_LOG_LEVEL.
+    console_level = max(logging.WARNING, root.level)
+    ch.setLevel(console_level)
+    fh.setLevel(logging.DEBUG)
     flt = RedactingFilter()
     fh.addFilter(flt)
     ch.addFilter(flt)
