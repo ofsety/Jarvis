@@ -172,3 +172,70 @@ def test_second_launch_reaches_the_running_one(qapp, monkeypatch) -> None:
         time.sleep(0.01)
     assert client.wait(5) == 0 and got == ["open_listen"]
     server.server.close()
+
+
+_LAUNCH = '''
+import os, sys, time
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from assistant.ui_qt import tray
+tray.instance_name = lambda: sys.argv[1]
+lock = tray.claim_instance("show", wait_s=30)
+if lock is None:
+    print("second"); sys.exit()
+print("first", flush=True)
+if sys.argv[2] == "0":  # already leaving: the pipe is closed, the voice is not yet
+    time.sleep(float(sys.argv[3])); lock.release(); sys.exit()
+time.sleep(2.0)  # the window is being built, nobody answers yet
+server = tray.InstanceServer()
+got = []
+server.command.connect(got.append)
+end = time.time() + 30
+while len(got) < int(sys.argv[2]) and time.time() < end:
+    app.processEvents(); time.sleep(0.01)
+server.close()
+lock.release()
+print("asked", len(got))
+'''
+
+
+def _launch(name: str, asks: int = 0, leaving_s: float = 0.0) -> subprocess.Popen:
+    return subprocess.Popen([sys.executable, "-c", _LAUNCH, name, str(asks), str(leaving_s)],
+                            stdout=subprocess.PIPE, text=True)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="named mutex")
+def test_launches_at_the_same_time_leave_one_jarvis() -> None:
+    name = f"jarvis-test-{uuid.uuid4().hex[:8]}"
+    runs = [_launch(name, asks=2) for _ in range(3)]
+    out = sorted(p.communicate(timeout=60)[0].split() for p in runs)
+    assert out == [["first", "asked", "2"], ["second"], ["second"]]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="named mutex")
+def test_launch_during_the_exit_waits_and_then_starts() -> None:
+    name = f"jarvis-test-{uuid.uuid4().hex[:8]}"
+    old = _launch(name, leaving_s=4.0)
+    assert old.stdout is not None and old.stdout.readline().strip() == "first"
+    new = _launch(name)
+    assert new.stdout is not None and new.stdout.readline().strip() == "first"
+    assert old.wait(1) == 0  # started only after the old one had gone
+    new.communicate(timeout=30)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="named mutex")
+def test_a_crashed_jarvis_does_not_block_the_next_and_a_silent_one_is_reported(monkeypatch) -> None:
+    from assistant.ui_qt import tray
+
+    name = f"jarvis-test-{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(tray, "instance_name", lambda: name)
+    other = _launch(name, asks=99)
+    assert other.stdout is not None and other.stdout.readline().strip() == "first"
+    with pytest.raises(tray.InstanceStuck):
+        tray.claim_instance(wait_s=0.3)
+    other.kill()
+    other.wait(5)
+    lock = tray.claim_instance(wait_s=5)
+    assert lock is not None
+    lock.release()

@@ -86,6 +86,10 @@ Win+Alt / Win+Alt+Ctrl through a WH_KEYBOARD_LL hook (observe only, mask key
 0xE8 so Start does not open), because RegisterHotKey needs a non-modifier.
 Closing hides to the tray; a second launch signals the first via
 QLocalServer. Shortcuts start pythonw (no console).
+2026-12-23: two starts 3.5 s apart gave two assistants talking at once. The pipe
+opens only when the window is ready, and Windows allows two servers under one
+name. So a named mutex decides who runs, from the first moment to the end of the
+exit; a launch in between waits for the pipe or for the mutex.
 ## D22. Barge-in: playback in the mic process + WebRTC AEC3 + own delay tracking
 Echo cancellation needs the exact far-end signal and its timing, so while
 hands-free is on, answers are played by the listener child in lockstep with

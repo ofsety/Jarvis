@@ -49,6 +49,8 @@ class MainWindow(QMainWindow):
     hotkey = Signal(str)
     #: A reminder fired on the scheduler thread -> GUI thread.
     reminder = Signal(str)
+    #: Emitted first thing on exit: from now on a new launch is not ours to answer.
+    leaving = Signal()
 
     def __init__(self, app: App, tray: bool = False, web: bool = False) -> None:
         super().__init__()
@@ -304,6 +306,7 @@ class MainWindow(QMainWindow):
 
     def quit(self) -> None:
         self._quitting = True
+        self.leaving.emit()
         self.close()
         QApplication.quit()
 

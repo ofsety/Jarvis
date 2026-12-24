@@ -3,20 +3,23 @@
 * The window's close button hides Jarvis to the tray; it keeps running for
   the hotkeys and the wake word. "Выход" in the tray menu quits.
 * A second launch (shortcut clicked again) does not start a second Jarvis:
-  it asks the running one to show its window and exits.
+  it asks the running one to show its window and exits. This holds from the
+  first moment of a start to the last moment of an exit (:func:`claim_instance`).
 * :func:`create_shortcuts` puts "Jarvis" on the Desktop and in the Start
   menu (``pythonw`` without a console window).
 """
 from __future__ import annotations
 
+import ctypes
 import getpass
 import hashlib
 import logging
 import os
 import struct
 import sys
+import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
@@ -184,6 +187,73 @@ def signal_running_instance(command: str = "show", timeout_ms: int = 800) -> boo
     return True
 
 
+class InstanceLock:
+    """A named mutex: at most one process of this user holds it.
+
+    Windows frees it when the process ends, also after a crash. The pipe of
+    :class:`InstanceServer` cannot do this job: it appears only when the window
+    is ready, and Windows lets two servers listen under one name.
+    """
+
+    def __init__(self) -> None:
+        self._handle = 0
+
+    def acquire(self) -> bool:
+        if sys.platform != "win32" or self._handle:
+            return True
+        k32 = _kernel32()
+        handle = k32.CreateMutexW(None, False, f"Local\\{instance_name()}")
+        if not handle:
+            logger.warning("single-instance mutex failed: error %s", ctypes.get_last_error())
+            return True  # never lock the user out of Jarvis because of this
+        if k32.WaitForSingleObject(handle, 0) in (0x0, 0x80):  # free, or its owner died
+            self._handle = handle
+            return True
+        k32.CloseHandle(handle)
+        return False
+
+    def release(self) -> None:
+        """On the thread that acquired it."""
+        if self._handle:
+            _kernel32().ReleaseMutex(self._handle)
+            _kernel32().CloseHandle(self._handle)
+            self._handle = 0
+
+
+def _kernel32() -> Any:
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.WaitForSingleObject.restype = ctypes.c_uint32
+    k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    return k32
+
+
+class InstanceStuck(RuntimeError):
+    """Another Jarvis holds the lock but does not answer."""
+
+
+def claim_instance(command: str = "show", wait_s: float = 120.0) -> InstanceLock | None:
+    """The lock if we are the only Jarvis; None if a running one took ``command``.
+
+    When the other one is still starting or already closing it does not answer
+    yet (or any more), so we wait for its answer or for the lock.
+    """
+    lock = InstanceLock()
+    end = time.monotonic() + wait_s
+    while True:
+        mine = lock.acquire()
+        if signal_running_instance(command):
+            lock.release()
+            return None
+        if mine:
+            return lock
+        if time.monotonic() >= end:
+            raise InstanceStuck
+        time.sleep(0.2)
+
+
 class InstanceServer(QObject):
     command = Signal(str)
 
@@ -195,6 +265,10 @@ class InstanceServer(QObject):
             logger.warning("single-instance server failed: %s", self.server.errorString())
         self._readers: set[_CommandReader] = set()
         self.server.newConnection.connect(self._accept)
+
+    def close(self) -> None:
+        """Jarvis is closing: a new launch must start its own, not wake this one."""
+        self.server.close()
 
     def _accept(self) -> None:
         while self.server.hasPendingConnections():

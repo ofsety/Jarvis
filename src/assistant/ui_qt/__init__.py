@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from typing import Any
 
 
 def run_app(*, lang: str = "", prefer: str = "", system_tools: bool = True, background: bool = False) -> int:
@@ -28,14 +29,37 @@ def run_app(*, lang: str = "", prefer: str = "", system_tools: bool = True, back
     qt = QApplication.instance() or QApplication(sys.argv)
     qt.setApplicationName("Jarvis")
 
-    from assistant.ui_qt.tray import InstanceServer, jarvis_icon, signal_running_instance
+    from assistant.ui_qt.tray import InstanceStuck, claim_instance
 
-    if signal_running_instance("background" if background else "show"):
+    try:
+        lock = claim_instance("background" if background else "show")
+    except InstanceStuck:
+        _say_stuck(lang)
+        return 1
+    if lock is None:
         return 0
+    try:
+        return _run(qt, lang=lang, prefer=prefer, system_tools=system_tools, background=background, web=web)
+    finally:
+        lock.release()  # only now: until here the microphone and the voice may still be ours
 
+
+def _say_stuck(lang: str) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from assistant.config.providers import load_config
+    from assistant.i18n import set_language, tr
+
+    set_language(lang or str(load_config().raw.get("app", {}).get("lang", "ru")))
+    QMessageBox.warning(None, "Jarvis", tr(
+        "Jarvis уже запущен, но не отвечает. Завершите процесс pythonw.exe в диспетчере задач "
+        "и запустите Jarvis снова."))
+
+
+def _run(qt: Any, *, lang: str, prefer: str, system_tools: bool, background: bool, web: bool) -> int:
     from assistant.app import build_app
     from assistant.config.providers import load_config
-    from assistant.ui_qt.tray import refresh_shortcuts
+    from assistant.ui_qt.tray import InstanceServer, jarvis_icon, refresh_shortcuts
     from assistant.ui_qt.window import MainWindow
     from assistant.voice.speech_text import morph
 
@@ -50,6 +74,7 @@ def run_app(*, lang: str = "", prefer: str = "", system_tools: bool = True, back
     window = MainWindow(app, tray=True, web=web)  # applies the theme (accent from [ui] accent)
     server = InstanceServer()
     server.command.connect(window.on_instance_command)
+    window.leaving.connect(server.close)
     if not background:
         window.show()
     try:
