@@ -40,7 +40,7 @@ commands. In English, Jarvis answers and speaks (say "Hey Jarvis"), but the inte
 | Web | search, read pages, control its own Chrome window |
 | Telegram | what's new, read, reply, send text and voice messages |
 | Music | Spotify web player, media keys, volume |
-| Screen | screenshots and recording (ShareX), questions about what is on the screen |
+| Screen | screenshots and recording (ShareX), "help me with this": reads the open window, frames the button to press, or does it for you |
 | Phone | send files and links over Wi-Fi (LocalSend), browse an Android phone (Sweech) |
 | Everyday | reminders, timers, weather, clipboard, brightness, dark mode, sleep and shutdown |
 | PowerToys | text from the screen, color picker, keep awake, image resize, mp3/mp4 conversion |

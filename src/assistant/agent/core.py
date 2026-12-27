@@ -11,6 +11,7 @@ import queue
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Sequence
 
@@ -23,10 +24,12 @@ from assistant.i18n import tr
 from assistant.llm.base import (
     CancellationToken,
     LLMProvider,
+    LLMResponse,
     Message,
     NoKeysAvailable,
     OperationCancelled,
     ProviderError,
+    ToolCall,
     ToolSpec,
 )
 from assistant.llm.router import LLMRouter
@@ -157,6 +160,8 @@ class AgentCore:
         self._on_provider_switch = on_provider_switch
         self._context: ContextBuilder | None = None
         self._current_request = ""
+        #: Request -> (tool, arguments) when its meaning is certain without a model.
+        self.shortcut: Callable[[str], tuple[str, dict[str, Any]] | None] | None = None
         #: (tool, arguments) the user refused -> (time, request it was refused in)
         self._refused: dict[tuple[str, str], tuple[float, str]] = {}
         if session is not None:
@@ -176,6 +181,11 @@ class AgentCore:
     @property
     def config(self) -> AgentConfig:
         return self._config
+
+    @property
+    def current_request(self) -> str:
+        """The user's own words that are being answered."""
+        return self._current_request
 
     @property
     def session(self) -> "Session | None":
@@ -497,6 +507,7 @@ class AgentCore:
             self._order_for_speed(chain)
             provider = chain[0]
 
+        quick = self.shortcut(self._current_request) if self.shortcut is not None else None
         response = None
         for round_num in range(self._config.max_tool_rounds):
             if self._cancellation:
@@ -506,9 +517,16 @@ class AgentCore:
                 available_tools = self._tool_specs()
             tool_specs = self._build_tool_specs(available_tools)
 
-            response, provider = self._generate_with_fallback(chain, provider, tool_specs)
-            if session is not None:
-                session.note_provider_used(provider.name)
+            if quick is not None and quick[0] in self._registry:
+                # The request can only mean this tool: no model has to choose it.
+                response = LLMResponse(Message(role="assistant", content="", tool_calls=(ToolCall(
+                    id=f"quick_{uuid.uuid4().hex[:8]}", name=quick[0],
+                    arguments_json=json.dumps(quick[1], ensure_ascii=False)),)))
+            else:
+                response, provider = self._generate_with_fallback(chain, provider, tool_specs)
+                if session is not None:
+                    session.note_provider_used(provider.name)
+            quick = None
 
             if not response.message.tool_calls:
                 logger.debug("LLM produced final response after %d rounds", round_num + 1)
@@ -526,6 +544,7 @@ class AgentCore:
                     session.start_task(self._current_request[:80] or tr("Задача"), self._current_request)
                 session.record(response.message, model=provider.name)
 
+            direct = ""
             for tool_call in response.message.tool_calls:
                 if self._cancel_event.is_set():
                     # Every call needs a result, or the next request is rejected.
@@ -554,8 +573,12 @@ class AgentCore:
                 if session is not None:
                     session.record(Message(role="tool", content=result_content,
                                            tool_call_id=tool_call.id, name=tool_call.name))
+                if len(response.message.tool_calls) == 1 and result.is_success:
+                    direct = self._direct_answer(tool_call)(result)
             if session is not None:
                 session.checkpoint("tool_round", provider=provider.name)
+            if direct and not self._cancel_event.is_set():
+                return direct, provider.name
 
         logger.warning("Max tool rounds (%d) reached", self._config.max_tool_rounds)
         if session is not None and session.task_id:
@@ -566,6 +589,18 @@ class AgentCore:
                 session.tasks.save(task)
         content = response.message.content if response is not None else ""
         return content or tr("Задача не завершена за отведённое число шагов; состояние сохранено."), provider.name
+
+    def _direct_answer(self, tool_call: ToolCall) -> Callable[[ToolResult], str]:
+        """Some tools return a finished answer: another model would only repeat it a second later."""
+        tool = self._registry.get(tool_call.name)
+        ready = getattr(tool, "direct_answer", None)
+        if not callable(ready):
+            return lambda _result: ""
+        try:
+            arguments = json.loads(tool_call.arguments_json or "{}")
+        except ValueError:
+            arguments = {}
+        return lambda result: ready(arguments, result) if isinstance(result.data, dict) else ""
 
     @staticmethod
     def _short_reason(exc: Exception) -> str:

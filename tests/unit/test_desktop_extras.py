@@ -196,6 +196,9 @@ class FakePool:
     def __init__(self, has_keys: bool = True) -> None:
         self.has_keys = has_keys
 
+    def scoped(self, _name, own_limits=False):
+        return self
+
     def call(self, fn):
         return fn(FakeKey())
 
@@ -220,8 +223,8 @@ def test_vision_chain_falls_through_to_next_model() -> None:
 
     vision = VisionClient(FakeProviders({"groq": FakePool(), "nvidia": FakePool()}),
                           chain=("groq:m1", "nvidia:m2"), post=post)
-    tool = ScreenTool(vision=vision, grabber=lambda area: b"jpeg")
-    res = tool.execute(question="что открыто?")
+    tool = ScreenTool(vision=vision, grabber=lambda: b"jpeg")
+    res = tool.execute(question="что открыто?", area="screen")
     assert res.is_success and res.data == {"answer": "Открыт VS Code.", "model": "nvidia:m2"}
     assert seen == ["m1", "m2"]
     assert tool.permission == ToolPermission.MEDIUM and "облачной модели" in tool.risk_note({})
@@ -229,15 +232,15 @@ def test_vision_chain_falls_through_to_next_model() -> None:
 
 def test_vision_without_keys_fails_cleanly() -> None:
     vision = VisionClient(FakeProviders({"groq": FakePool(has_keys=False)}), chain=("groq:m1", "openrouter:x"))
-    res = ScreenTool(vision=vision, grabber=lambda area: b"jpeg").execute()
+    res = ScreenTool(vision=vision, grabber=lambda: b"jpeg").execute(area="screen")
     assert not res.is_success and "недоступны" in res.error
 
 
 def test_screen_grab_failure() -> None:
-    def grab(area: str) -> bytes:
+    def grab() -> bytes:
         raise OSError("no display")
 
-    assert "снимок" in ScreenTool(grabber=grab).execute().error
+    assert "снимок" in ScreenTool(grabber=grab).execute(area="screen").error
 
 
 # --- tool selection ---------------------------------------------------------------

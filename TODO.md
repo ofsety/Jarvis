@@ -212,3 +212,4 @@
 - [ ] Custom phrase reactions (documented as future only)
 - [ ] Telegram: proactive incoming-message notifications (summary on request already works: telegram_unread)
 - [ ] Claude Code: stream progress (`--output-format stream-json`) into the Activity page
+- [x] «Помоги мне с этим» / «сделай сам»: the open window read through UI Automation, frame around the button, steps with confirmations (D38)

@@ -166,10 +166,12 @@ tone = "friendly"        # friendly | business | butler | casual
 address = "ty"           # ty (на «ты») | vy (на «вы»)
 custom = ""              # your own rules, e.g. "без эмодзи, не извиняйся"
 
-# --- «Что на экране?» (vision, free tiers) ---------------------------------
-# First model that answers wins. The screenshot leaves the computer only when
-# you ask about the screen.
+# --- «Помоги с этим», «что на экране?» (free tiers) --------------------------
+# First model that answers wins. text_chain reads the names of the buttons and
+# the texts of the open window; chain gets a picture, only when the program says
+# nothing about itself or you ask how something looks. Both only when you ask.
 [vision]
+text_chain = ["groq:openai/gpt-oss-120b", "groq:qwen/qwen3.8-27b", "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"]
 chain = ["groq:qwen/qwen3.8-27b", "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"]
 
 # --- Weather (Open-Meteo, no key) ------------------------------------------

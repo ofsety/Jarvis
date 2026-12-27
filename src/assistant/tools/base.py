@@ -6,12 +6,13 @@ All tools must inherit from :class:`Tool` and implement the execute method.
 from __future__ import annotations
 
 import logging
+import queue
 import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, Callable
 
 from assistant.i18n import tr, tr_tree
 
@@ -23,6 +24,39 @@ _running = threading.local()
 def running_cancel_event() -> threading.Event | None:
     """The «Стоп» event of the tool running on this thread (None outside a tool)."""
     return getattr(_running, "cancel_event", None)
+
+
+def on_caller_thread(fn: Callable[[], Any]) -> Any:
+    """Run ``fn`` on the thread that started the current tool and return its result.
+
+    A question to the user in the middle of a tool needs it: a voice
+    conversation can only be continued by its own thread."""
+    calls: queue.Queue[Any] | None = getattr(_running, "calls", None)
+    if calls is None:
+        return fn()
+    box: dict[str, Any] = {}
+    done = threading.Event()
+    calls.put((fn, box, done))
+    done.wait()
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _serve(calls: "queue.Queue[Any]") -> float:
+    """Run what the tool asked for; returns the seconds it took."""
+    started = time.monotonic()
+    while True:
+        try:
+            fn, box, done = calls.get_nowait()
+        except queue.Empty:
+            return time.monotonic() - started
+        try:
+            box["value"] = fn()
+        except Exception as exc:
+            box["error"] = exc
+        finally:
+            done.set()
 
 
 class ToolStatus(Enum):
@@ -182,8 +216,10 @@ class Tool(ABC):
 
         # Container for result and exception
         result_holder: dict[str, Any] = {}
+        calls: queue.Queue[Any] = queue.Queue()
 
         def _run():
+            _running.calls = calls if cancel_event is not None else None
             _running.cancel_event = cancel_event  # seen by tools/_proc.py: stops child programs
             try:
                 result_holder["result"] = self.execute(**kwargs)
@@ -199,6 +235,7 @@ class Tool(ABC):
             # Notice «Стоп» while the tool is still working, not after it.
             deadline = time.monotonic() + effective_timeout
             while thread.is_alive() and not cancel_event.is_set():
+                deadline += _serve(calls)  # the time the user thinks is not the tool's
                 left = deadline - time.monotonic()
                 if left <= 0:
                     break

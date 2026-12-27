@@ -58,7 +58,9 @@ GROUP_KEYWORDS["powertoys"] = (
     "открепи", "текст с экрана", "текст с картинки", "текст из", "картинк", "изображен", "распозна", "не засып", "не спи", "не давай", "не гас",
     "уменьши", "сожми", "размер картин", "размер фото", "конверт", "mp3", "mp4", "где курсор", "где мыш",
     "сочетани", "горячие клавиш", "color", "ruler", "resize", "convert", "awake")
-GROUP_KEYWORDS["screen"] += ("сними", "снимок", "запись", "запиши экран", "гиф", "gif", "sharex", "шарекс", "qr",
+GROUP_KEYWORDS["screen"] += ("помоги", "нажать", "нажми", "нажима", "клик", "щелкн", "тыкн", "кнопк", "сделай сам",
+                             "сделай это", "за меня", "заполни", "галочк", "форму", "на этой странице",
+                             "сними", "снимок", "запись", "запиши экран", "гиф", "gif", "sharex", "шарекс", "qr",
                              "куар", "закрепи")
 GROUP_KEYWORDS["system"] += ("яркост", "ярче", "темнее", "потемн", "посветл", "светлее", "темная тема", "темную тему", "светлая тема", "светлую тему", "brightness",
                              "dark mode", "light mode", "ночной режим")
@@ -80,7 +82,7 @@ _SPANISH: dict[str, tuple[str, ...]] = {
     "webchat": ("inteligencia artificial", "red neuronal"),
     "system": ("bloquea", "suspende", "suspender", "hiberna", "apaga", "apagar", "reinicia", "reiniciar",
                "no molest", "modo silencio", "brillo", "oscuro", "claro", "oscurece", "aclara", "pantalla"),
-    "screen": ("pantalla", "captura", "pantallazo", "que ves", "graba", "grabacion", "en esta ventana"),
+    "screen": ("ayudame", "pulsa", "clic", "boton", "hazlo", "por mi", "rellena", "casilla", "formulario", "pantalla", "captura", "pantallazo", "que ves", "graba", "grabacion", "en esta ventana"),
     "monitor": ("procesador", "memoria", "disco", "bateria", "carga", "tarjeta grafica", "sistema", "la red",
                 "proceso", "lento", "va lento", "temperatura", "estado del"),
     "files": ("archivo", "fichero", "carpeta", "directorio", "documento", "descarga", "escritorio", "renombra", "mueve",
@@ -111,7 +113,7 @@ GROUP_ABOUT: dict[str, str] = {
     "clipboard": "буфер обмена",
     "webchat": "ChatGPT, Gemini, Claude в браузере",
     "system": "питание, блокировка, яркость, тёмная тема, «не беспокоить»",
-    "screen": "посмотреть на экран, скриншоты, запись экрана",
+    "screen": "посмотреть на экран, подсказать, куда нажать, нажать самому, скриншоты, запись экрана",
     "phone": "файлы и текст на телефон и обратно по Wi-Fi (LocalSend, Sweech)",
     "powertoys": "пипетка, текст с экрана, линейка, окно поверх, зоны, не давать спать, размер картинок, mp3/mp4",
     "monitor": "процессор, память, диски, батарея",

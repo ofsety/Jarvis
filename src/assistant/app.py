@@ -141,13 +141,29 @@ class App:
         screen = self.registry.get("screen_look")
         if screen is not None:
             screen.vision.providers = self.providers
-            chain = (self.config.raw.get("vision") or {}).get("chain")
-            if chain:
-                screen.vision.chain = tuple(chain)
+            vision = self.config.raw.get("vision") or {}
+            screen.vision.chain = tuple(vision.get("chain") or screen.vision.chain)
+            screen.vision.text_chain = tuple(vision.get("text_chain") or screen.vision.text_chain)
+            from assistant.tools.screen import quick_call
+
+            self.agent.shortcut = lambda text: quick_call(text, screen.advice())
+        hands = self.registry.get("screen_do")
+        if hands is not None:
+            hands.vision.providers = self.providers
+            hands.request_text = lambda: self.agent.current_request
+            hands.confirm = self._confirm_step
         weather = self.registry.get("weather")
         if weather is not None and not weather.default_city:
             weather.default_city = str((self.config.raw.get("weather") or {}).get("city") or "")
         self._scheduler: Any = None
+
+    def _confirm_step(self, tool: str, details: dict[str, Any], question: str) -> bool:
+        """A question in the middle of a tool: the same dialog or voice question as before a tool."""
+        from assistant.tools.base import ToolPermission
+        from assistant.tools.permissions import PermissionRequest
+
+        return self.agent.permission_manager.process_confirmation(PermissionRequest(
+            tool, ToolPermission.HIGH, details, question, spoken=question))
 
     def start_reminders(self, show: Callable[[str], None] | None = None) -> Any:
         """Fire due reminders: spoken (unless «не беспокоить») and shown via ``show`` (tray)."""

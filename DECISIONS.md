@@ -228,6 +228,16 @@ A style may contain material that cannot be published. Such a style is a
 folder in data/styles (not in git) and plugs into theme.py, the page and the
 chart through a small interface (docs/STYLE_PACKS.md). One commit serves every
 copy of the program; there is no private branch to keep in step.
+## D38. The screen is read as text, a picture is the exception
+UI Automation gives names and exact places of controls in 20-300 ms. A text
+model then needs 0.5 s and ~400 tokens; a picture costs ~2000 of the 7000 free
+tokens a minute. Models cannot point at pixels (measured: off by a third of the
+window), so without controls Jarvis only advises and never clicks. The model
+picks a step; the program decides what needs a «да» (names of buttons, Enter,
+text nobody dictated), and a "done" before any action is not believed: the
+model claimed it. reasoning_effort medium: 9 of 9 right advices against 6 of 9.
+Certain phrases skip the model that would choose the tool, and the answer of
+the tool is spoken as it is.
 ## D37. The entrance is drawn by the same figure
 The opening of a built-in style is not a video: the figure itself flies over an
 empty window and hands its state (turn, time, colors) to the one on Home, on the

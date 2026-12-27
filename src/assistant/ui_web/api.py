@@ -71,7 +71,7 @@ TOOL_TEXT = {
     "telegram_unread": "смотрю новые сообщения", "telegram_play": "включаю голосовое",
     "telegram_voice_record": "записываю голосовое", "telegram_send_voice": "отправляю голосовое",
     "telegram_open_chat": "открываю чат", "system_status": "проверяю компьютер", "reminder": "смотрю напоминания",
-    "screen_look": "смотрю на экран", "reply_style": "меняю стиль ответов", "system_power": "управляю питанием",
+    "screen_look": "смотрю на экран", "screen_do": "нажимаю за вас", "reply_style": "меняю стиль ответов", "system_power": "управляю питанием",
     "do_not_disturb": "меняю режим «Не беспокоить»", "bash_run": "выполняю команду",
     "open_terminal": "открываю терминал", "weather": "смотрю погоду", "web_chat": "спрашиваю ChatGPT",
     "get_time": "смотрю на часы", "assistant_info": "проверяю себя",

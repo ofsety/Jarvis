@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 
 from abc import ABC, abstractmethod
@@ -238,6 +239,8 @@ _QUOTA_MARKERS = (
     "insufficient", "quota", "credit", "balance", "exhausted", "billing",
     "requests per day", "rpd", "tokens per day", "tpd",
 )
+_TRY_AGAIN = re.compile(r"try again in ((?:[\d.]+(?:ms|h|m|s))+)")
+_SECONDS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 _CONTEXT_MARKERS = (
     "context length", "context_length", "maximum context", "too many tokens",
     "reduce the length", "request too large", "prompt is too long",
@@ -273,6 +276,12 @@ def error_for_status(
     if code == 413 or any(m in lowered for m in _CONTEXT_MARKERS):
         return ContextTooLong("request too large: " + detail, **kwargs)
     if code == 429:
+        soon = _TRY_AGAIN.search(lowered)
+        if soon:  # Groq names the wait; its per-minute message also links to "billing"
+            wait = sum(float(n) * _SECONDS[u] for n, u in re.findall(r"([\d.]+)(ms|h|m|s)", soon.group(1)))
+            if retry_after is None:
+                kwargs["retry_after"] = wait
+            return RateLimited("rate limited: " + detail, **kwargs)
         if any(m in lowered for m in _QUOTA_MARKERS):
             return QuotaExhausted("quota exhausted: " + detail, **kwargs)
         return RateLimited("rate limited: " + detail, **kwargs)

@@ -146,6 +146,13 @@ class TestErrors:
         err = error_for_status(429, "slow down", {"Retry-After": "7"})
         assert err.retry_after == 7.0
 
+    @pytest.mark.parametrize(("wait", "seconds"), [("6.488571428s", 6.49), ("7m12s", 432.0), ("380ms", 0.38)])
+    def test_groq_minute_limit_is_a_short_pause(self, wait, seconds) -> None:
+        """The message mentions billing; taken for an empty account it switched the key off for an hour."""
+        err = error_for_status(429, f"Rate limit reached: Limit 7000, Used 5410. Please try again in {wait}. "
+                                    "Need more tokens? Upgrade at https://console.groq.com/settings/billing")
+        assert type(err) is RateLimited and err.retry_after == pytest.approx(seconds, abs=0.01)
+
     def test_parse_duration(self) -> None:
         assert parse_duration("14m24s") == pytest.approx(864.0)
         assert parse_duration("2.5s") == pytest.approx(2.5)

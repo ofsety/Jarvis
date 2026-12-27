@@ -12,7 +12,8 @@ behind both. Without QtWebEngine the pages themselves are the interface.
 from __future__ import annotations
 
 import logging
-
+import sys
+import threading
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -44,6 +45,14 @@ ROUTES = {"Главная": "home", "Чат": "chat", "Голос": "voice", "AI
           "Память": "memory", "Активность": "activity", "Настройки": "settings", "Логи": "logs"}
 
 
+def _warm_screen_reader() -> None:
+    """«Помоги мне с этим» must not wait for libraries the first time."""
+    if sys.platform == "win32":
+        from assistant.tools.desktop_view import warm_up
+
+        threading.Thread(target=warm_up, daemon=True, name="warm-screen").start()
+
+
 class MainWindow(QMainWindow):
     #: Global hotkey action from the hook thread -> GUI thread.
     hotkey = Signal(str)
@@ -58,6 +67,7 @@ class MainWindow(QMainWindow):
         self.web: Any = None
         self.api: Any = None
         self.overlay: Any = None
+        self.marker: Any = None  # the frame around a button, made when first needed
         self._greet = True  # opening the window may play the opening of the style
         self._quitting = False
         self._hiding = QTimer(self, singleShot=True)
@@ -139,6 +149,7 @@ class MainWindow(QMainWindow):
         self.reminder.connect(self._show_reminder)
         try:
             self.app.start_reminders(show=self.reminder.emit)
+            QTimer.singleShot(9000, _warm_screen_reader)
         except Exception:
             logger.warning("reminders unavailable", exc_info=True)
         if web:
@@ -361,12 +372,23 @@ class MainWindow(QMainWindow):
         self.chat.refresh_list()
 
     def _on_event(self, ev: Event) -> None:
+        if ev.kind == "screen_point":
+            self._point_at(ev.data.get("rect") or ())
+            return
         self.activity.on_event(ev)
         if self.api is not None:
             self.api.on_event(ev)
         if ev.kind in ("provider_switch", "api_error", "key_status"):
             self.notice(ev.message)
             self._update_status()
+
+    def _point_at(self, rect: Any) -> None:
+        """Frame the button Jarvis talks about (tools/screen.py)."""
+        if self.marker is None:
+            from assistant.ui_qt.marker import Marker
+
+            self.marker = Marker()
+        self.marker.point(rect, self.ui.accent)
 
     def _update_status(self) -> None:
         s = self.app.session
@@ -397,6 +419,8 @@ class MainWindow(QMainWindow):
             self.tray.icon.hide()
         self.timer.stop()
         self.bridge.close()
+        if self.marker is not None:
+            self.marker.close()
         if self.overlay is not None:
             self.overlay.hide()
             self.overlay.shutdown()
