@@ -27,7 +27,7 @@ OpenAI, DeepSeek, ElevenLabs и прежняя интеграция OpenRouter �
 5. `nvidia:nvidia/nemotron-3.5-lightning-30b-a3b`
 6. `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free`
 7. `openrouter:z-ai/glm-5.3:free`
-8. `ollama:qwen3:4b`
+8. `ollama:qwen3:1.7b` (short prompt, a few tools; the guide picks the model for the hardware)
 
 Для каждой модели в TOML указаны `tools`, `context_window`, `max_input_tokens` и `extra`
 (поля запроса, например `reasoning_effort`). Groq на бесплатном тарифе даёт 8000 токенов в

@@ -21,7 +21,7 @@
     async function edit(row) {
       const r = row || {}, title = row ? tr("Изменить") : tr("Добавить");
       if (tab === "facts") {
-        const v = await J.form(row ? tr("Изменить запись") : tr("Что запомнить"), [{ key: "content", label: tr("Текст"), type: "area", value: r.content }, { key: "type", label: tr("Что это"), type: "select", options: data.types, value: r.type || "preference" },
+        const v = await J.form(row ? tr("Изменить запись") : tr("Что запомнить"), [{ key: "content", label: tr("Текст"), type: "area", value: r.content }, { key: "type", label: tr("Что это"), type: "select", options: data.types, value: r.type || "fact" },
           { key: "temporary", label: tr("Забыть через время"), type: "check", value: r.temporary }, { key: "days", label: tr("Через сколько дней"), type: "number", value: r.expires ? Math.max(1, Math.ceil((new Date(r.expires) - Date.now()) / 864e5)) : 7 }]);
         save("facts", v && { ...v, id: r.id });
       } else if (tab === "contacts") {

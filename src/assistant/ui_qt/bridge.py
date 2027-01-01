@@ -40,7 +40,8 @@ class _Job(QRunnable):
             result = self.fn()
         except Exception as exc:  # delivered to the GUI as text
             logger.warning("Background job failed: %s", exc, exc_info=True)
-            self.signals.failed.emit(redact(f"{type(exc).__name__}: {exc}"))
+            self.signals.failed.emit(redact(str(exc) if getattr(exc, "plain", False)
+                                            else f"{type(exc).__name__}: {exc}"))
             return
         self.signals.done.emit(result)
 

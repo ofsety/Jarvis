@@ -11,6 +11,7 @@ NVIDIA Riva needs a function id from build.nvidia.com (config ``stt.nvidia``).
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from assistant.config.secrets import ApiKey
@@ -33,6 +34,17 @@ SUPPORTED_LANGUAGES = ("ru", "uk", "en", "es")
 def normalize_language(value: str | None) -> str:
     text = (value or "").strip().lower()
     return _LANG_NAMES.get(text, text[:2] if text else "")
+
+#: Whisper learned from subtitles and writes their last lines when there is only noise.
+_PHANTOM = re.compile(
+    r"(?:редактор субтитров.*|корректор \w\.\s?\w+|субтитры (?:сделал|делал|создавал|подогнал|предоставил).*"
+    r"|продолжение следует|спасибо за (?:просмотр|внимание)(?: и подпис\w+)?|подписывайтесь на (?:мой |наш )?канал"
+    r"|(?:thank you|thanks) for watching|subt[ií]tulos (?:realizados )?por .*|amara\.org"
+    r"|дякую за перегляд)[\s.!…]*", re.IGNORECASE)
+
+
+def is_phantom(text: str) -> bool:
+    return bool(_PHANTOM.fullmatch(text.strip()))
 
 
 class _PooledSTT(STTProvider):
@@ -91,6 +103,9 @@ class _PooledSTT(STTProvider):
         data = res.data  # type: ignore[attr-defined]
         self.last_error = ""
         text = str(data.get("text") or "").strip()
+        if is_phantom(text):
+            logger.info("noise taken for subtitles: dropped")
+            text = ""
         detected = normalize_language(data.get("language")) or language
         return STTResult(text=text, confidence=0.9 if text else 0.0, language=detected)
 

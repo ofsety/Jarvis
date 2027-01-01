@@ -75,7 +75,7 @@
           d.messages.length ? d.messages.map(bubble) : h("div.hello", h("h2", tr("О чём поговорим?")), h("p", tr("Напишите вопрос или попросите что-нибудь сделать: найти файл, написать в Telegram, включить музыку, запустить Claude Code. Опасные действия я сначала покажу и спрошу."))),
           d.error && !d.busy ? h("div.fail", tr("Не получилось ответить: {0}", d.error)) : null);
         const last = inner.lastElementChild;
-        if (grown && last) J.spring(last, { y: [16, 0], opacity: [0, 1] }, { stiffness: 420, damping: 36 });
+        if (grown && last) J.spring(last, { y: [16, 0], opacity: [0, 1] }, { stiffness: 420, damping: 42 });
         lastId = d.id; count = d.messages.length;
       }
       live();

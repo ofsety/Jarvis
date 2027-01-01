@@ -20,7 +20,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 from assistant.agent.conversation import Conversation, ConversationTurn
 from assistant.agent.context import ContextBuilder
-from assistant.i18n import tr
+from assistant.i18n import language, tr
 from assistant.llm.base import (
     CancellationToken,
     LLMProvider,
@@ -41,6 +41,26 @@ from assistant.tools.registry import ToolRegistry, get_default_registry
 from assistant.tools.selection import HEAVY_GROUPS, select_groups
 
 logger = logging.getLogger(__name__)
+
+#: What a model on this computer gets instead of the long prompt: it reads slowly and follows few rules.
+LOCAL_PROMPT = (
+    "Ты — Jarvis, ассистент на компьютере пользователя (Windows). Отвечай по-русски, коротко и по делу. "
+    "На вопрос дай ответ из своих знаний, не повторяй сам вопрос. "
+    "Если просят что-то сделать (поставить таймер, напомнить, открыть программу), обязательно вызови инструмент. "
+    "Никогда не выдумывай результат действия; если не знаешь или не можешь, так и скажи."
+)
+#: These are always offered (the unchanged beginning of a prompt is read only once); a few on the topic follow.
+LOCAL_TOOLS = ("reminder", "app_open", "weather", "memory_remember")
+LOCAL_TOPIC_MAX = 4
+
+
+def local_prompt() -> str:
+    return tr(LOCAL_PROMPT) + (" Answer in the language the user writes in." if language() == "en" else "")
+
+
+def _is_local(provider: LLMProvider) -> bool:
+    return provider.name.startswith("ollama:")
+
 
 #: A longer request (a pasted text, a detailed task) goes to the strong model first.
 HEAVY_REQUEST_CHARS = 700
@@ -453,8 +473,19 @@ class AgentCore:
         """Prompt for ``provider``: rebuilt from memory when a session exists."""
         if self._context is None:
             return self._conversation.get_messages()
+        if _is_local(provider):
+            return self._context.build_small(provider, tool_specs, system_prompt=local_prompt(),
+                                             query=self._current_request).messages
         built = self._context.build(provider, tool_specs, query=self._current_request, window=not self._heavy)
         return built.messages
+
+    def _local_specs(self, specs: Sequence[ToolSpec]) -> list[ToolSpec]:
+        """A few tools for a small model: the everyday ones, then what the request is about."""
+        usual = self._build_tool_specs([self._registry.get(n).to_spec() for n in LOCAL_TOOLS if n in self._registry])
+        names = {s.name for s in usual}
+        topic = [s for s in specs if s.name not in names
+                 and getattr(self._registry.get(s.name), "group", "core") != "core"]
+        return [*usual, *topic[:LOCAL_TOPIC_MAX]]
 
     def _tool_specs(self) -> list[dict[str, Any]]:
         """Specs for this request: core tools plus the groups recent turns are about."""
@@ -575,6 +606,9 @@ class AgentCore:
                                            tool_call_id=tool_call.id, name=tool_call.name))
                 if len(response.message.tool_calls) == 1 and result.is_success:
                     direct = self._direct_answer(tool_call)(result)
+                    short = getattr(self._registry.get(tool_call.name), "short_answer", None)
+                    if not direct and _is_local(provider) and short is not None and isinstance(result.data, dict):
+                        direct = short(result)
             if session is not None:
                 session.checkpoint("tool_round", provider=provider.name)
             if direct and not self._cancel_event.is_set():
@@ -645,6 +679,9 @@ class AgentCore:
             chain.insert(0, current)
 
         def request(provider: LLMProvider) -> tuple[Sequence[Message], Sequence[ToolSpec]]:
+            if _is_local(provider):
+                few = self._local_specs(tool_specs) if provider.capabilities.supports_tools else []
+                return self._messages_for(provider, few), few
             return (self._messages_for(provider, tool_specs),
                     tool_specs if provider.capabilities.supports_tools else ())
 

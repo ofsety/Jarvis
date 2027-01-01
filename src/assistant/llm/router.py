@@ -79,6 +79,10 @@ class DefaultRouter(LLMRouter):
         self._providers[provider.name] = provider
         logger.info("Registered LLM provider: %s", provider.name)
 
+    def replace_providers(self, providers: Sequence[LLMProvider]) -> None:
+        """The set of models changed while running (keys were added or removed)."""
+        self._providers = {p.name: p for p in providers}
+
     def select_provider(
         self,
         messages: Sequence[Message],

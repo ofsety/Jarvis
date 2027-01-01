@@ -143,6 +143,7 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setInterval(2000)
         self.timer.timeout.connect(self._update_status)
+        self.timer.timeout.connect(self.watch_keys)
         self.timer.start()
 
         self.hotkey.connect(self.on_hotkey)
@@ -390,6 +391,14 @@ class MainWindow(QMainWindow):
 
             self.marker = Marker()
         self.marker.point(rect, self.ui.accent)
+
+    def watch_keys(self) -> None:
+        """The keys file is used as soon as it is saved, no restart is needed."""
+        if self.app.keys_changed():
+            self._update_status()
+            if self.api is not None:
+                self.api.push("keys", {})
+                self.api.push("model", self.api._model_choice())
 
     def _update_status(self) -> None:
         s = self.app.session

@@ -103,16 +103,32 @@ developer tools:
 | `desktop` | windows, volume, system monitor, Telegram, LocalSend |
 | `dev` | pytest, ruff, mypy |
 
-### 3. API keys
-
-Create the file `C:\Users\<you>\.config\jarvis\secrets.env`:
+### 3. Start
 
 ```powershell
-mkdir "$HOME\.config\jarvis" -Force
-notepad "$HOME\.config\jarvis\secrets.env"
+.venv\Scripts\python run.py
 ```
 
-One key per line. All these services have a free tier; one model key is enough to start.
+To get an icon on the desktop and in the Start menu, which starts Jarvis without a console:
+
+```powershell
+.venv\Scripts\python run.py --install-shortcut
+```
+
+The first time, Jarvis opens a guide that connects the services step by step: it gives you the link to each site, opens
+the keys file in Notepad, shows the line where the key goes, and checks the key as soon as you save the file. You need
+one free key (Groq) to begin. The voice, the spare models and Telegram can wait; the guide stays in Settings,
+"Подключения" (Spanish: "Conexiones").
+
+Then choose the language and the voice on the Home page and turn on the wake word there. The first time, Jarvis
+downloads the speech models (about 45 MB for each language).
+
+Closing the window leaves Jarvis in the tray. To quit, right-click the tray icon.
+
+### 4. API keys by hand
+
+Nobody else's keys are in this repository: everyone uses their own. The keys live only in this file, and you
+can edit it yourself: `C:\Users\<you>\.config\jarvis\secrets.env`, one key per line.
 
 ```
 GROQ_API_KEY_1="gsk_..."
@@ -137,24 +153,7 @@ voices = ["<id from the address of the voice>"]
 ```
 
 Without a Cartesia key Jarvis speaks with the voices installed in Windows. For speech recognition you need a Groq or a
-Cartesia key. Restart Jarvis after changing the file.
-
-### 4. Start
-
-```powershell
-.venv\Scripts\python run.py
-```
-
-To get an icon on the desktop and in the Start menu, which starts Jarvis without a console:
-
-```powershell
-.venv\Scripts\python run.py --install-shortcut
-```
-
-Choose the language and the voice on the Home page, then turn on the wake word there. The first time, Jarvis
-downloads the speech models (about 45 MB for each language).
-
-Closing the window leaves Jarvis in the tray. To quit, right-click the tray icon.
+Cartesia key. A saved file is used at once, without a restart.
 
 ## Optional programs
 
@@ -168,10 +167,10 @@ Each one adds the abilities named in the table. Jarvis works without them and te
 | LocalSend | files to and from a phone | `winget install LocalSend.LocalSend`, and the app on the phone |
 | Sweech | files of an Android phone | the app on the phone, from Google Play |
 | ripgrep | faster code search | `winget install BurntSushi.ripgrep.MSVC` |
-| Ollama | a local model when the cloud is unavailable | `winget install Ollama.Ollama`, then `ollama pull qwen3:4b` |
+| Ollama | a local model when the cloud is unavailable | `winget install Ollama.Ollama`, or the guide in Jarvis, which also picks a model for your hardware |
 | VS Code, Claude Code, Telegram Desktop | their own tools | from their websites |
 
-**Telegram.** Create an application at [my.telegram.org](https://my.telegram.org) (API development tools) and add its
+**Telegram.** The guide has a step for it. By hand: create an application at [my.telegram.org](https://my.telegram.org) (API development tools) and add its
 two values to `secrets.env`:
 
 ```

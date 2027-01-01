@@ -171,6 +171,21 @@ class App:
         if weather is not None and not weather.default_city:
             weather.default_city = str((self.config.raw.get("weather") or {}).get("city") or "")
         self._scheduler: Any = None
+        self._keys_saved = self._keys_stamp()
+
+    def _keys_stamp(self) -> int:
+        try:
+            return self.providers.secrets.path.stat().st_mtime_ns
+        except OSError:
+            return 0
+
+    def keys_changed(self) -> bool:
+        """Was the keys file saved since the last look? Then its keys are in use from now on."""
+        stamp = self._keys_stamp()
+        if stamp == self._keys_saved:
+            return False
+        self._keys_saved = stamp
+        return self.reload_keys()
 
     def _confirm_step(self, tool: str, details: dict[str, Any], question: str) -> bool:
         """A question in the middle of a tool: the same dialog or voice question as before a tool."""
@@ -212,6 +227,39 @@ class App:
     def model_options(self) -> list[str]:
         """Models of the chain that can answer now, in chain order."""
         return [e.provider.name for e in self.providers.chain if e.provider is not None and e.status == "ready"]
+
+    def reload_keys(self) -> bool:
+        """The keys file was saved: use what is in it now, without a restart."""
+        if not self.providers.refresh():
+            return False
+        self._use_chain()
+        self._refresh_greetings()
+        return True
+
+    def _use_chain(self) -> None:
+        self.agent.router.replace_providers(self.providers.llm_providers)
+        self.select_model(self.model_choice or str(self.config.raw.get("app", {}).get("model") or ""), save=False)
+
+    def use_local_model(self, model: str) -> None:
+        """The model of Ollama that answers when no cloud model can: the last of the chain."""
+        before = list(self.config.chain)
+        chain = [*(r for r in before if not r.startswith("ollama:")), f"ollama:{model}"]
+        if chain != before:
+            self.config.raw.setdefault("llm", {})["chain"] = chain
+            save_user_overrides({"llm": {"chain": chain}})
+        self.providers.rebuild()
+        for provider in self.providers.llm_providers:
+            if provider.name == f"ollama:{model}":
+                provider._avail_cache = None  # type: ignore[attr-defined]  # it was not there a moment ago
+        self._use_chain()
+
+    @property
+    def needs_key(self) -> bool:
+        """No key of a cloud model: Jarvis cannot answer yet."""
+        from assistant.config.setup import THINKERS
+
+        pools = self.providers.pools
+        return not any(name in pools and pools[name].has_keys for name in THINKERS)
 
     @property
     def model_choice(self) -> str:

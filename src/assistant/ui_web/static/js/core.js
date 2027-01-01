@@ -95,8 +95,8 @@
   J.backdrop = { bare() {}, sync(name) { if (name) document.documentElement.dataset.page = name; }, opens: () => false, open: () => Promise.resolve(false) };
   // «Пиксель» snaps, «Классика» swings softly
   J.spring = (target, keys, opts) => Motion.animate(target, keys, !J.moves() ? { duration: 0 }
-    : J.style() === "classic" ? { type: "spring", stiffness: 190, damping: 25 }
-      : J.own().spring || Object.assign({ type: "spring", stiffness: 520, damping: 34 }, opts));
+    : J.style() === "classic" ? { type: "spring", stiffness: 190, damping: 28 }
+      : J.own().spring || Object.assign({ type: "spring", stiffness: 520, damping: 46 }, opts));
 
   /** New text in an element: typed letter by letter («Пиксель»), out of the blur («Классика»). */
   J.type = (el, text, speed = 22) => {
@@ -128,7 +128,7 @@
     if (kind) el.classList.add(kind);
     box.append(el);
     while (box.children.length > 3) box.firstElementChild.remove();
-    J.spring(el, { y: [24, 0], opacity: [0, 1] });
+    J.spring(el, { opacity: [0, 1] });
     setTimeout(() => {
       if (!J.moves()) return el.remove();
       Motion.animate(el, { opacity: 0, y: 8 }, { duration: .18 }).finished.then(() => el.remove());
@@ -204,7 +204,7 @@
     const choose = (i) => { const v = options[i][0]; close(); face.focus(); if (v !== root.value) { root.value = v; show(); onchange(v); } };
     const open = () => {
       if (!options.length) return;
-      list = h("div.select-list", { role: "listbox" }, options.map(([v, l, note], i) => h("div.option",
+      list = h("div.select-list", { role: "listbox", onmousedown: (e) => e.preventDefault() }, options.map(([v, l, note], i) => h("div.option",
         { role: "option", "aria-selected": String(v === root.value), onclick: () => choose(i), onpointermove: () => active !== i && mark(i) },
         h("span", l), note ? h("small", note) : null)));
       root.append(list);
@@ -214,7 +214,6 @@
       face.setAttribute("aria-expanded", "true");
       document.addEventListener("pointerdown", away, true);
       mark(Math.max(0, options.findIndex(([v]) => v === root.value)));
-      J.spring(list, { opacity: [0, 1], y: [list.classList.contains("up") ? 6 : -6, 0] }, { stiffness: 700, damping: 42 });
     };
     face.addEventListener("click", () => (list ? close() : open()));
     root.addEventListener("focusout", (e) => { if (list && !root.contains(e.relatedTarget)) close(); });
@@ -298,7 +297,6 @@
     dlg.addEventListener("close", () => { dlg.remove(); closed(); });
     dlg.addEventListener("pointerdown", (e) => { if (e.target === dlg) dlg.close(); });
     dlg.showModal();
-    J.spring(dlg, { y: [18, 0], opacity: [0, 1] });
   }
 
   /** Black or white text for a colored background. */

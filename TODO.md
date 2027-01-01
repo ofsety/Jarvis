@@ -219,3 +219,10 @@
 - [x] «Стоп» failed with an error while Jarvis spoke: fixed
 - [x] Greetings at the call: put together from parts, own ones, off; «сэр»; a formal manner in the classic style (D40)
 - [x] Nothing in the page moves with the cursor any more (it read as trembling)
+- [x] Lists could not be used with the mouse (the press closed them); pages and dialogs change without fading or springing
+- [x] Contacts named in the talk are put into the prompt; `memory_search` shows a small memory whole, contacts included
+- [x] First start: a guide connects Groq, Cartesia, NVIDIA, OpenRouter and Telegram (link, file in Notepad, check of the key); a saved keys file is used without a restart
+- [x] Ollama as the last reserve: the guide reads the hardware, downloads a fitting model; offers on Home (Telegram, Ollama) can be put off
+- [ ] The installation of Ollama itself from the guide was not run live (it was already installed here)
+- [ ] The guide has not been tried by a new user on a clean computer
+- [x] One voice for the whole answer, foreign words too; phrases Whisper invents out of noise are dropped

@@ -109,6 +109,7 @@ class JarvisConfig:
         """Resolve ``provider:model`` (model ids may contain ``:``)."""
         provider, _, model = ref.partition(":")
         section = self.provider(provider).get("models", {}).get(model, {})
+        section = {**self.provider(provider).get("defaults", {}), **section}
         free = bool(section.get("free", True))
         if provider == "openrouter" and self.provider("openrouter").get("free_only", True):
             free = is_openrouter_free_id(model)

@@ -10,8 +10,9 @@
   let current = null;
 
   let target = "", trip = 0;
-  /** Open a page. The old one stays until the new one has its data, then they change places in one move. */
-  J.go = async (name, quiet) => {
+  /** Open a page. The old one stays until the new one has its data, then they change places at once:
+      a page that fades in from the dark reads as a blink. */
+  J.go = async (name) => {
     if (!J.pages[name] || target === name) return;
     target = name; const mine = ++trip;
     for (const [k, a] of Object.entries(links)) { a.classList.toggle("on", k === name); k === name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
@@ -22,19 +23,8 @@
     stage.replaceChildren(page.page.el);
     current = page; stage.scrollTop = page.scroll;
     J.backdrop.sync(name);
-    const moves = J.booted && J.moves() && !quiet;
     if (page.page.enter) page.page.enter();
-    if (moves) come(page.page.el);
   };
-  /** One short move. The page itself is never shifted or scaled, or it would settle with a second jerk. */
-  function come(el) {
-    const kind = J.style(), head = el.querySelector(".page-head h1");
-    if (kind === "pixel") { if (head) head.animate({ clipPath: ["inset(-20% 100% -20% -5%)", "inset(-20% -5% -20% -5%)"] }, { duration: 240, easing: "steps(8)" }); }
-    else if (kind === "classic") {
-      el.animate({ opacity: [.3, 1] }, { duration: 280, easing: "ease-out" });
-      if (head) head.animate({ filter: ["blur(8px)", "blur(0)"] }, { duration: 420, easing: "ease-out" });
-    } else el.animate({ opacity: [.15, 1] }, { duration: 560, easing: "cubic-bezier(.22,1,.36,1)" });
-  }
   /** Quick action: the question goes to the chat page. */
   J.ask = async (prompt) => { await J.go("chat"); await J.run("chat.send", prompt); };
 
@@ -68,6 +58,7 @@
     await J.connect();
     const [look, state] = await Promise.all([J.call("look"), J.call("state")]);
     J.look = look; J.state = state;
+    const first = ((await J.call("setup").catch(() => null)) || {}).first ? "setup" : "home";   // nothing is connected yet: begin with that
     J.on("state", (st) => {
       const before = J.state.scene; J.state = st;
       J.spheres().forEach((s) => s !== J.preview && s.set(st.scene));
@@ -92,12 +83,12 @@
     if (again) history.replaceState(null, "", location.pathname);
     const opening = document.hidden || again ? Promise.resolve() : J.backdrop.open();
     window.jarvisReady = true;
-    if (!document.hidden && !again && !J.backdrop.opens() && J.entrance.opens()) {
-      J.booted = true; await J.go("home", true); enter();
+    if (first === "home" && !document.hidden && !again && !J.backdrop.opens() && J.entrance.opens()) {
+      J.booted = true; await J.go("home"); enter();
     } else {
       await opening;
       curtain(false);
-      await J.go("home");
+      await J.go(first);
     }
     J.emit("state", J.state);
     J.mini.start();
@@ -121,6 +112,7 @@
 
   /** The window was opened again: a style with an opening plays it, then the main screen comes in. */
   async function greet() {
+    if (current && current.name === "setup") { J.backdrop.bare(false); curtain(false); return; }   // he went to a site for a key and came back
     if (current && !J.backdrop.opens() && J.entrance.opens()) { curtain(true); await J.go("home", true); stage.scrollTop = 0; enter(); return; }
     if (!J.backdrop.opens() || !current) { J.backdrop.bare(false); curtain(false); return; }
     const opening = J.backdrop.open();

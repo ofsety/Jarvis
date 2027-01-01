@@ -23,7 +23,7 @@ chain = [
     "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
     "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
     "openrouter:z-ai/glm-5.3:free",
-    "ollama:qwen3:4b",
+    "ollama:qwen3:1.7b",
 ]
 # Automatic mode: these are asked first for everyday questions (they answer in
 # about a second). Work on code, projects, the terminal and long requests keep
@@ -119,10 +119,13 @@ enabled = true
 base_url = "http://127.0.0.1:11434"
 timeout = 900
 
-[providers.ollama.models."qwen3:4b"]
+# Every token of the prompt is paid for in seconds here: models on this
+# computer get a short prompt and a few tools (agent/core.py).
+# Which one fits the hardware: config/local_model.py.
+[providers.ollama.defaults]
 tools = true
 context_window = 4096
-max_input_tokens = 4096
+max_input_tokens = 3000
 
 [stt]
 order = ["groq", "cartesia", "nvidia"]

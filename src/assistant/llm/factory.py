@@ -43,6 +43,26 @@ class ProviderSet:
     def pool(self, provider: str) -> KeyPool:
         return self.pools[provider]
 
+    def refresh(self) -> bool:
+        """Read the keys file again. Pools and working models stay the same objects: whoever holds them
+        (speech, screen) sees the new keys. True if a key was added or removed."""
+        self.secrets.reload()
+        changed = False
+        for name, pool in self.pools.items():
+            keys = self.secrets.keys(name.upper())
+            if [k.fingerprint for k in keys] != [k.fingerprint for k in pool.keys]:
+                pool.refresh(keys)
+                changed = True
+        if changed:
+            self.rebuild()
+        return changed
+
+    def rebuild(self) -> None:
+        """The chain again from the configuration; models that were there stay the same objects."""
+        old = {e.ref: e for e in self.chain if e.provider is not None}
+        _build_chain(self)
+        self.chain = [old[e.ref] if e.provider is not None and e.ref in old else e for e in self.chain]
+
     def build_router(self) -> DefaultRouter:
         providers = self.llm_providers
         router = DefaultRouter(
@@ -76,7 +96,13 @@ def build_providers(
     result = ProviderSet(config=config, secrets=secrets)
     for name in CLOUD_PROVIDERS:
         result.pools[name] = KeyPool(name.upper(), secrets.keys(name.upper()), on_event=on_event)
+    _build_chain(result)
+    return result
 
+
+def _build_chain(result: ProviderSet) -> None:
+    config = result.config
+    result.chain = []
     max_out = config.max_output_tokens
     for model in config.chain_models():
         ref = model.ref
@@ -142,4 +168,3 @@ def build_providers(
         "LLM chain: %s",
         ", ".join(f"{e.ref}={e.status}" for e in result.chain),
     )
-    return result

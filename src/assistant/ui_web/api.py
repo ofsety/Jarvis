@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -32,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 class ApiError(Exception):
     """Shown to the user as is."""
+
+    plain = True
 
 
 def page_method(name: str, *, slow: bool = False) -> Callable[[Callable], Callable]:
@@ -99,7 +102,10 @@ GROUP_TEXT = {
     "messaging": "Telegram", "monitor": "Монитор системы", "media": "Музыка и звук", "clipboard": "Буфер обмена",
     "screen": "Экран", "system": "Питание и уведомления", "webchat": "ChatGPT в браузере",
 }
-MEMORY_TYPES = {"preference": "предпочтение", "instruction": "инструкция", "style": "стиль", "fact": "факт"}
+MEMORY_TYPES = {"preference": "предпочтение", "instruction": "инструкция", "style": "стиль общения", "fact": "факт",
+                "interest": "интерес", "note": "заметка", "task": "задача"}
+#: What can be chosen by hand (tasks have a list of their own).
+MEMORY_CHOICE = ("fact", "preference", "instruction", "interest", "style", "note")
 NOTE_TITLES = {
     "decision": "решение", "milestone_done": "выполнено", "milestone_todo": "осталось",
     "error_solution": "ошибка и решение", "next_action": "следующий шаг", "tech": "технология", "note": "заметка",
@@ -177,6 +183,8 @@ class WebApi:
         self._acted = False  # something was done for the phrase in view: it cannot be taken back
         self._probes: dict[str, str] = {}
         self._voices: dict[str, list[dict[str, Any]]] = {}
+        self._pull: dict[str, Any] = {"on": False, "percent": 0, "error": "", "stop": threading.Event()}
+        self._checked: dict[str, str] = {}  # fingerprint of a key -> what its service said
         self._methods = {fn.page_name: getattr(self, attr) for attr, fn in vars(type(self)).items()
                          if hasattr(fn, "page_name")}
 
@@ -301,7 +309,7 @@ class WebApi:
         actions = app.db.execute("SELECT COUNT(*) FROM actions WHERE created_at >= ?", (since,)).fetchone()[0]
         requests = app.db.execute("SELECT COUNT(*) FROM usage_log WHERE created_at >= ?", (since,)).fetchone()[0]
         return {
-            "state": self.state(), "greeting": greeting(), "requests_today": int(requests),
+            "state": self.state(), "needs_key": app.needs_key, "greeting": greeting(), "requests_today": int(requests),
             "actions_today": int(actions), "agenda": self._agenda(), "models": self._model_choice(),
             "lang": app.lang, "voice": app.voice_for(), "quotas": quota_rows(app),
             "last_model": app.session.last_provider,
@@ -679,8 +687,7 @@ class WebApi:
                      "expires": e.expires_at.isoformat() if e.expires_at else "",
                      "type_text": tr(MEMORY_TYPES.get(e.memory_type.value, e.memory_type.value))}
                     for e in s.memory.search(query=query, limit=500)]
-            types = [[t.value, tr(MEMORY_TYPES.get(t.value, t.value))] for t in MemoryType
-                     if t is not MemoryType.CONVERSATION]
+            types = [[t, tr(MEMORY_TYPES[t]).capitalize()] for t in MEMORY_CHOICE]
             return {"rows": rows, "types": types}
         if tab == "contacts":
             return {"rows": [{"id": c.id, "name": c.name, "app": c.app, "username": c.username, "note": c.note,
@@ -733,7 +740,7 @@ class WebApi:
                 raise ApiError(tr("Напишите, что запомнить."))
             temporary = bool(item.get("temporary"))
             days = min(365, max(1, int(item.get("days") or 7)))
-            fields = {"memory_type": MemoryType(text("type") or "preference"),
+            fields = {"memory_type": MemoryType(text("type") or "fact"),
                       "permanence": Permanence.TEMPORARY if temporary else Permanence.PERMANENT,
                       "expires_at": datetime.now(timezone.utc) + timedelta(days=days) if temporary else None}
             if ref:
@@ -883,6 +890,142 @@ class WebApi:
         if not folder.is_dir():
             raise ApiError(tr("Папки {0} нет. Создайте её и файл secrets.env.", folder))
         os.startfile(str(folder))  # type: ignore[attr-defined]  # Windows only
+
+    # --- the guided connection (config/setup.py) -------------------------------------------
+
+    @page_method("setup")
+    def setup(self) -> dict[str, Any]:
+        """What is connected and what is wrong in the keys file. Never a value."""
+        from assistant.config import setup
+
+        self.w.watch_keys()
+        path = self.app.providers.secrets.path
+        hints = setup.hints(path)
+        services, filled = [], []
+        for s in setup.SERVICES:
+            said = [self._checked.get(st.key.fingerprint, "new") for st in self.app.providers.pool(s.id).states]
+            state = next((x for x in ("ok", "limit", "new", "offline", "bad") if x in said), "empty")
+            services.append({"id": s.id, "name": s.name, "site": s.site, "state": state, "hint": hints.get(s.id, "")})
+            if said:
+                filled.append(setup.line_name(s.id))
+        filled += [n for n in setup.TELEGRAM if self.app.providers.secrets.get(n).strip()]
+        seen = bool(self.app.config.raw.get("ui", {}).get("setup_seen"))
+        return {"first": self.app.needs_key and not seen, "needs_key": self.app.needs_key, "services": services,
+                "lines": list(setup.NAMES), "filled": filled, "file_hint": hints.get("file", ""),
+                "telegram": {"site": setup.TELEGRAM_SITE, "hint": hints.get("telegram", ""),
+                             "filled": setup.telegram_filled(path)}}
+
+    @page_method("setup.file")
+    def setup_file(self) -> None:
+        """The keys file in Notepad, with a line ready for every key."""
+        import subprocess
+
+        from assistant.config import setup
+
+        path = self.app.providers.secrets.path
+        setup.prepare_file(path)
+        subprocess.Popen(["notepad.exe", str(path)])  # noqa: S603, S607
+
+    @page_method("setup.check", slow=True)
+    def setup_check(self, service: str) -> None:
+        from assistant.config import setup
+
+        if service not in {s.id for s in setup.SERVICES}:
+            raise ApiError(tr("Неизвестный сервис."))
+        for state in self.app.providers.pool(service).states:
+            if self._checked.get(state.key.fingerprint) != "ok":
+                self._checked[state.key.fingerprint] = setup.check_key(service, state, self.app.providers)
+
+    # --- the spare model on this computer (config/local_model.py) ---------------------------
+
+    def _ollama_url(self) -> str:
+        return str(self.app.config.provider("ollama").get("base_url", "http://127.0.0.1:11434")).rstrip("/")
+
+    def _local_ref(self) -> str:
+        """The model of Ollama in the chain, "" if the user switched it off."""
+        return next((r.partition(":")[2] for r in self.app.config.chain if r.startswith("ollama:")), "")
+
+    @page_method("local", slow=True)
+    def local(self) -> dict[str, Any]:
+        """weak | absent | stopped | empty | pulling | ready, and what fits this computer."""
+        from assistant.config import local_model as lm
+
+        pc = lm.computer()
+        have, used = lm.models(self._ollama_url()), self._local_ref()
+        best = lm.recommend(pc)
+        if self._pull["on"]:
+            state = "pulling"
+        elif have and used.lower() in have:
+            state = "ready"
+        elif best is None:
+            state = "weak"
+        elif have is None:
+            state = "absent" if lm.program() is None else "stopped"
+        else:
+            state = "empty"
+        return {"state": state, "model": used if state == "ready" else best.id if best else "",
+                "size": best.size if best else 0, "ram": round(pc.ram), "vram": round(pc.vram), "site": lm.SITE,
+                "room": best is None or pc.free > best.size + (5 if state == "absent" else 1),
+                "percent": self._pull["percent"], "error": self._pull["error"]}
+
+    @page_method("local.start", slow=True)
+    def local_start(self) -> None:
+        from assistant.config import local_model as lm
+
+        if not lm.start(self._ollama_url()):
+            raise ApiError(tr("Ollama не запустилась. Откройте её из меню «Пуск»."))
+
+    @page_method("local.install", slow=True)
+    def local_install(self) -> None:
+        """Download the model that fits and put it at the end of the chain."""
+        from assistant.config import local_model as lm
+
+        best = lm.recommend(lm.computer())
+        if best is None or self._pull["on"]:
+            return
+        stop = threading.Event()
+        self._pull.update(on=True, percent=0, error="", stop=stop)
+        try:
+            if best.id in (lm.models(self._ollama_url()) or []) or lm.pull(
+                    self._ollama_url(), best, lambda p: self._pull.update(percent=p), stop):
+                self.app.use_local_model(best.id)
+        except Exception as exc:
+            logger.warning("model download failed: %s", exc)
+            self._pull["error"] = tr("Загрузка прервалась. Проверьте интернет и нажмите ещё раз: она продолжится с того же места.")
+        finally:
+            self._pull["on"] = False
+
+    @page_method("local.stop")
+    def local_stop(self) -> None:
+        self._pull["stop"].set()
+
+    # --- what is offered on Home, never urgent ------------------------------------------
+
+    @page_method("offers", slow=True)
+    def offers(self) -> list[str]:
+        """"telegram" and "local" while they are not connected and not put off."""
+        if self.app.needs_key:
+            return []  # the key comes first
+        later = list(self.app.config.raw.get("ui", {}).get("later", []))
+        out = []
+        service = self.app.telegram()
+        if "telegram" not in later and service is not None and service.signed_out():
+            out.append("telegram")
+        if "local" not in later and self.local()["state"] not in ("ready", "weak"):
+            out.append("local")
+        return out
+
+    @page_method("offers.later")
+    def offers_later(self, name: str) -> None:
+        ui = self.app.config.raw.setdefault("ui", {})
+        later = sorted({*ui.get("later", []), str(name)} & {"telegram", "local"})
+        ui["later"] = later
+        save_user_overrides({"ui": {"later": later}})
+
+    @page_method("setup.done")
+    def setup_done(self) -> None:
+        self.app.config.raw.setdefault("ui", {})["setup_seen"] = True
+        save_user_overrides({"ui": {"setup_seen": True}})
 
     # --- appearance --------------------------------------------------------------------
 

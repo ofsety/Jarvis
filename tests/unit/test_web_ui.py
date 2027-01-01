@@ -148,7 +148,7 @@ def test_every_method_the_page_calls_exists(window) -> None:
 
 def test_page_data_is_json_and_has_no_keys(window) -> None:
     for name, args in (("home", ()), ("chat", ()), ("chat.list", ()), ("voice", ()), ("models", ()), ("tools", ()),
-                       ("activity", ()), ("logs", ()), ("settings", ()), ("look", ()), ("stats", ("month",)),
+                       ("activity", ()), ("logs", ()), ("settings", ()), ("setup", ()), ("look", ()), ("stats", ("month",)),
                        *(("memory", (t,)) for t in ("facts", "contacts", "projects", "tasks", "checkpoints"))):
         text = json.dumps(call(window, name, *args), ensure_ascii=False)
         assert not re.search(r"(gsk_|nvapi-|sk-or-|sk_car_)[A-Za-z0-9]", text), name

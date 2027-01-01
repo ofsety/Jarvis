@@ -15,7 +15,7 @@ from assistant.core.events import EventBus
 from assistant.i18n import tr
 from assistant.llm.base import Message
 from assistant.memory.checkpoints import Checkpoint, CheckpointManager
-from assistant.memory.contacts import ContactStore
+from assistant.memory.contacts import Contact, ContactStore
 from assistant.memory.conversations import ConversationStore, ConversationSummary, now_iso
 from assistant.memory.database import Database
 from assistant.memory.journal import ExecutionJournal
@@ -241,6 +241,27 @@ class Session:
             found.setdefault(entry.entry_id, entry)
         return list(found.values())
 
+    def people_in(self, text: str) -> list[Contact]:
+        """Saved contacts named in ``text`` in any case: «чат с мамой» -> «Мама»."""
+        from assistant.voice.speech_text import name_keys
+
+        said: set[str] = set()
+        for word in re.findall(r"[\w-]+", text):
+            said |= name_keys(word)
+        return [c for c in self.contacts.list()
+                if (words := c.name.split()) and all(name_keys(w) & said for w in words)]
+
+    def _people_block(self, query: str) -> str:
+        """Contacts the talk is about: then no model has to remember to look them up."""
+        recent = [query]
+        if self.conversation_id:
+            recent += [m.content for m in self.conversations.messages(self.conversation_id) if m.role == "user"][-3:]
+        people = self.people_in(" ".join(recent))[:5]
+        if not people:
+            return ""
+        return tr("УЖЕ СОХРАНЁННЫЕ КОНТАКТЫ ИЗ ЭТОГО РАЗГОВОРА (не спрашивай их ник заново):\n") + "\n".join(
+            f"- {c.name}: {c.app} {c.username}" + (f" ({c.note})" if c.note else "") for c in people)
+
     def memory_block(self, provider_name: str, *, query: str = "",
                      summary: ConversationSummary | None = None) -> tuple[str, bool]:
         parts: list[str] = []
@@ -257,7 +278,15 @@ class Session:
                     continue  # a shorter one may still fit
                 lines.append(line)
                 used += len(line)
-            parts.append(tr("ДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:\n") + "\n".join(lines))
+            parts.append(tr("ДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ, записей: {0} (если спросят, что ты помнишь, "
+                            "назови все):\n", len(lines)) + "\n".join(lines))
+        try:
+            people = self._people_block(query)
+        except Exception:
+            logger.warning("contact lookup failed", exc_info=True)
+            people = ""
+        if people:
+            parts.append(people)
 
         project_id = self.current_project_id()
         if project_id:

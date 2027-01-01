@@ -50,7 +50,21 @@ class Peer:
 
 
 class TelegramError(RuntimeError):
-    pass
+    """The text is for the user."""
+
+    plain = True
+
+
+#: What Telegram answers to a login, in plain words (by the name of Telethon's error).
+LOGIN_ERRORS = {
+    "ApiIdInvalidError": "Telegram не принял api_id и api_hash. Сверьте обе строки файла с сайтом.",
+    "PhoneNumberInvalidError": "Telegram не знает такого номера. Введите его целиком, с + и кодом страны.",
+    "PhoneNumberBannedError": "Этот номер заблокирован в Telegram.",
+    "PhoneCodeInvalidError": "Код не подошёл. Проверьте его и введите ещё раз.",
+    "PhoneCodeExpiredError": "Код устарел. Запросите новый.",
+    "PasswordHashInvalidError": "Пароль не подошёл. Введите его ещё раз.",
+    "FloodWaitError": "Слишком много попыток. Telegram просит подождать.",
+}
 
 
 def _stem(word: str) -> str:
@@ -169,6 +183,7 @@ class TelegramService:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._client: Any = None
+        self._used: tuple[int, str] | None = None
         self._lock = threading.Lock()
         self._phone = ""
         self._code_hash = ""
@@ -219,15 +234,24 @@ class TelegramService:
         except TimeoutError as exc:
             future.cancel()
             raise TelegramError(tr("Telegram не ответил вовремя")) from exc
+        except Exception as exc:
+            known = LOGIN_ERRORS.get(type(exc).__name__)
+            if known is None:
+                raise
+            raise TelegramError(tr(known)) from exc
 
     async def _client_async(self) -> Any:
+        creds = self.credentials()
+        if self._client is not None and creds is not None and self._used and creds != self._used:
+            await self._client.disconnect()  # the values in the file were corrected
+            self._client = None
         if self._client is None:
-            creds = self.credentials()
             if creds is None:
                 raise TelegramError(tr("Не заданы TELEGRAM_API_ID и TELEGRAM_API_HASH в secrets.env"))
             from telethon import TelegramClient
 
             self._path.parent.mkdir(parents=True, exist_ok=True)
+            self._used = creds
             self._client = TelegramClient(str(self._path), creds[0], creds[1],
                                           device_model="Jarvis desktop assistant", app_version="Jarvis")
         if not self._client.is_connected():
@@ -250,6 +274,10 @@ class TelegramService:
             return "ready" if self._run(check, 20) else "logged_out"
         except Exception as exc:
             return f"error: {type(exc).__name__}: {exc}"[:200]
+
+    def signed_out(self) -> bool:
+        """Was the account never connected? Answered from the files, without the network."""
+        return self.installed() and (self.credentials() is None or not self._path.exists())
 
     def ready(self) -> bool:
         return self.status() == "ready"

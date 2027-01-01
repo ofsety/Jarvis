@@ -163,13 +163,20 @@ class ReminderTool(Tool):
         "text": {"type": "string"}, "at": {"type": "string"},
         "in_minutes": {"type": "number"}, "in_seconds": {"type": "number"},
         "kind": {"type": "string", "enum": ["reminder", "timer"]}, "ref": {"type": "string"}},
-        "required": ["action"]}
+        "required": []}
 
     def __init__(self, store: ReminderStore | None = None) -> None:
         self.store = store or ReminderStore()
 
+    def short_answer(self, result: ToolResult) -> str:
+        """For a small model, which might retell a new reminder wrongly."""
+        d = result.data
+        return tr("Готово. {0}: {1}.", d["text"] or tr("Напоминание"), d["when"]) if "due" in d else ""
+
     def execute(self, **kwargs: Any) -> ToolResult:
-        action = str(kwargs.get("action") or "")
+        # Small models forget the action: a time given means a new reminder.
+        timed = any(kwargs.get(k) for k in ("at", "in_minutes", "in_seconds"))
+        action = str(kwargs.get("action") or ("add" if timed else "list"))
         now = self.store.now()
         if action == "add":
             try:

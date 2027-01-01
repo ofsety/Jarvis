@@ -3,11 +3,12 @@
   "use strict";
   const { h } = J;
   J.pages.settings = () => {
-    const el = h("div.page");
-    let d = null, saved = "", unsaved = () => false;
+    const el = h("div.page"), wizard = (step) => { J.setupAt = step; J.go("setup"); };
+    let d = null, shown = "", saved = "", unsaved = () => false;
     async function build() {
-      d = await J.run("settings");
-      if (!d) return;
+      const fresh = await J.run("settings");
+      if (!fresh || (d && shown === JSON.stringify(fresh))) return;
+      d = fresh; shown = JSON.stringify(d);
       const style = { ...d.style }, order = d.chain.map((c) => ({ ...c })), list = h("ul.order");
       const state = h("span"), button = J.button(tr("Сохранить"), save, { kind: "primary" });
       const values = () => ({ chain: order.filter((c) => c.on).map((c) => c.ref), threshold: threshold.get(), keep: keep.get(), max_out: max.get(), confirm: confirm.value, style: { ...style, custom: custom.value }, greetings: { enabled: hello.get(), builtin: ours.get(), custom: own.value.split("\n").map((x) => x.trim()).filter(Boolean) } });
@@ -47,7 +48,11 @@
         J.section(tr("Порядок моделей"), tr("Первая отвечает, остальные подменяют. Изменения порядка и памяти разговора вступят в силу после перезапуска."), list),
         J.section(tr("Память разговора"), null, J.row(tr("Сжимать историю, когда занято"), threshold), J.row(tr("Не сжимать последние"), keep), J.row(tr("Ответ не длиннее"), max)),
         J.section(tr("Запуск"), null, J.row(tr("Вместе с Windows"), J.toggle(d.autostart, async (v) => { const on = await J.run("settings.autostart", v); if (on !== undefined) J.toast(on ? tr("Jarvis будет запускаться с Windows") : tr("Автозапуск выключен")); }, tr("Запускать вместе с Windows")), tr("Тихо, значком у часов"))),
-        J.section(tr("Файл с ключами"), tr("Значения ключей здесь и в логах не показываются. После изменения файла перезапустите Jarvis."), h("p", d.keys.found ? d.keys.path : tr("Файла нет: {0}", d.keys.path)), h("p", d.keys.counts.map(([n, c]) => `${n}: ${c}`).join(", ")), h("div", { style: "margin-top:12px" }, J.button(tr("Открыть папку"), () => J.run("settings.keys"), { icon: "file" }))),
+        J.section(tr("Подключения"), tr("Мастер проведёт по шагам"),
+          J.row(tr("Ключи и голос"), J.button(tr("Открыть"), () => wizard(""), { icon: "key" })),
+          J.row("Telegram", J.button(tr("Открыть"), () => wizard("telegram"), { icon: "telegram" })),
+          J.row(tr("Ответы без интернета"), J.button(tr("Открыть"), () => wizard("local"), { icon: "cpu" }), tr("Небольшая модель Ollama на этом компьютере"))),
+        J.section(tr("Файл с ключами"), tr("Значения ключей здесь и в логах не показываются. Сохранённый файл действует сразу."), h("p", d.keys.found ? d.keys.path : tr("Файла нет: {0}", d.keys.path)), h("p", d.keys.counts.map(([n, c]) => `${n}: ${c}`).join(", ")), h("div.tools", { style: "margin-top:12px" }, J.button(tr("Открыть папку"), () => J.run("settings.keys"), { icon: "file" }))),
         h("div.save-bar", state, button));
       saved = JSON.stringify(values()); check(); unsaved = () => JSON.stringify(values()) !== saved;
       async function save() {

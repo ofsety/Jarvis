@@ -108,7 +108,7 @@ input:not([type=range]):focus, textarea:focus { outline: 2px solid var(--ink); o
 .option[aria-selected=true] { font-weight: var(--strong); }
 .option.active { background: var(--ink); color: var(--paper); } .option.active small { color: var(--quiet-on-ink); }
 .toggle { width: 50px; height: 26px; border: 1px solid var(--ink); padding: 3px; display: block; flex: none; background: var(--paper); }
-.toggle i { display: block; width: 18px; height: 18px; border: 1px solid var(--ink); background: var(--paper); transition: translate .18s cubic-bezier(.2,.9,.3,1.2); }
+.toggle i { display: block; width: 18px; height: 18px; border: 1px solid var(--ink); background: var(--paper); transition: translate .18s cubic-bezier(.2,.9,.3,1); }
 .toggle[aria-checked=true] { background: var(--ink); }
 .toggle[aria-checked=true] i { translate: 24px 0; background: var(--accent); border-color: var(--accent); }
 .range { display: flex; align-items: center; gap: 14px; }
@@ -276,6 +276,28 @@ dialog { color: inherit; font: inherit; }
 /* the change of style spreads from the pointer */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
+/* --- the guided connection: on the left the way, on the right one step and the file as it looks in Notepad --- */
+.setup-page { padding-bottom: 12px; } .setup-page .page-head { margin-bottom: 22px; }
+.setup-grid { display: grid; grid-template-columns: 250px minmax(0, 700px); gap: 30px 56px; align-items: start; }
+.steps { list-style: none; position: sticky; top: 24px; display: grid; gap: 4px; } .steps button { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 9px 10px; }
+.steps button:hover, .steps button.on { background: var(--soft); } .steps button.on span { font-weight: var(--strong); } .steps small { display: block; font-weight: 400; }
+.steps .n { flex: none; width: 26px; height: 26px; display: grid; place-items: center; font-style: normal; border: 1px solid var(--edge-line); background: var(--paper); } .steps .on .n { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.steps .n.ok { background: var(--good); border-color: var(--good); color: var(--paper); } .steps .n .ico { width: 15px; height: 15px; stroke-width: 2.6; }
+.step-body h2 { font-size: calc(30px*var(--dscale)); line-height: 1.2; } .step-body .lead { margin-top: 10px; max-width: 60ch; }
+.todo { list-style: none; counter-reset: todo; margin-top: 20px; display: grid; gap: 18px; } .todo li { counter-increment: todo; position: relative; padding-left: 38px; } .todo p { max-width: 62ch; margin-bottom: 10px; }
+.todo li::before { content: counter(todo); position: absolute; left: 0; font-family: var(--display), var(--text); font-size: calc(22px*var(--dscale)); line-height: 1.1; }
+.todo .btn { text-decoration: none; }
+.paper { margin-top: 14px; border: 1px solid var(--edge-line); background: var(--paper); font: 13px/1.35 var(--mono), Consolas, monospace; overflow: hidden; } .paper-name { padding: 6px 14px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.paper-line { padding: 3px 14px; color: var(--muted); display: flex; align-items: center; white-space: nowrap; } .paper-line:last-child { margin-bottom: 8px; } .paper-name + .paper-line { margin-top: 8px; }
+.paper-line.here { background: var(--soft); color: var(--ink); } .paper-line b { letter-spacing: .1em; } .paper-line em { font-style: normal; background: var(--accent); color: var(--on-accent); padding: 0 8px; margin-left: 2px; }
+.key-state { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 18px; } .key-state b { min-width: 92px; } .step-body > .fail, .step-login { margin-top: 22px; }
+.step-foot .news { flex: 1 0 100%; display: grid; gap: 6px; } .step-foot .news:empty { display: none; } .step-foot .key-state { margin: 0; }
+.step-foot { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--paper); z-index: 4; } .step-foot .push { margin-left: auto; }
+.pc { margin-top: 18px; color: var(--muted); } .pull { display: grid; gap: 10px; justify-items: start; } .pull .meter { width: 100%; margin: 0; }
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 64px; border-top: 1px solid var(--line); padding: 22px 0; } .offer { display: flex; gap: 16px; } .offer > .ico { width: 26px; height: 26px; margin-top: 2px; }
+.offer p { color: var(--muted); margin: 4px 0 10px; max-width: 46ch; } .offer .tools { gap: 18px; }
+.ways { list-style: none; margin-top: 24px; } .ways li { display: grid; grid-template-columns: 130px 1fr; gap: 20px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+
 /* --- lists and tables --- */
 .list { border-top: 1px solid var(--ink); } .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center; }
 .item .acts { display: flex; } .item p { overflow-wrap: anywhere; } .item small { display: block; }
@@ -291,6 +313,7 @@ table.grid-table { width: 100%; border-collapse: collapse; } .grid-table th { te
 .save-bar { position: sticky; bottom: 0; background: var(--paper); border-top: 2px solid var(--ink); padding: 12px 0; margin-top: 20px; display: flex; gap: 20px; align-items: center; justify-content: flex-end; z-index: 4; } .save-bar span { margin-right: auto; }
 
 @media (max-width: 1080px) {
+  .setup-grid { grid-template-columns: 1fr; } .steps { position: static; display: flex; flex-wrap: wrap; } .steps button { width: auto; } .steps small { display: none; } .steps button { align-items: center; }
   .home-grid, .home-more { grid-template-columns: 1fr; gap: 36px 0; } .look { grid-template-columns: 1fr; } .look-side { position: static; order: -1; margin-bottom: 30px; }
   .block { grid-template-columns: 1fr; } .room-head .select { width: 200px; } .chat { grid-template-columns: 210px minmax(0,1fr); }
 }

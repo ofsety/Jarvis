@@ -210,6 +210,20 @@ class ContextBuilder:
                            ctx.estimated_tokens, budget)
         return ctx
 
+    def build_small(self, provider: LLMProvider, tools: Sequence[ToolSpec], *, system_prompt: str,
+                    query: str) -> BuiltContext:
+        """For a model on this computer: as many recent turns as fit, never a summary by another model."""
+        ctx = self._assemble(provider, tools, system_prompt, query, self.keep_recent)
+        limit = int(ctx.budget * self.threshold)
+        system, tail = ctx.messages[0], ctx.messages[1:]
+        starts = [i for i, m in enumerate(tail) if m.role == "user"][-3:] or [0]
+        for cut in starts:
+            messages = [system, *tail[cut:]]
+            size = estimate_messages(messages, tools)
+            if size <= limit or cut == starts[-1]:
+                return BuiltContext(messages, size, ctx.budget, handoff=ctx.handoff, dropped=cut)
+        return ctx
+
     #: A window may leave out this many messages and must keep this many.
     WINDOW_MAX_DROP = 24
     WINDOW_MIN_KEEP = 4

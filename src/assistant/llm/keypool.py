@@ -147,6 +147,31 @@ class KeyPool:
             self._scopes[name] = pool
         return pool
 
+    def refresh(self, keys: list[ApiKey]) -> None:
+        """The keys file was changed: new keys join, removed ones go, the rest keep their health."""
+        with self._lock:
+            known = {s.key.reveal(): s for s in self._states}
+            states = []
+            for key in keys:
+                state = known.get(key.reveal()) or KeyState(key)
+                state.key = key  # its number may be another one now
+                states.append(state)
+            self.keys, self._states = list(keys), states
+        for pool in self._scopes.values():
+            pool.refresh(keys)
+
+    def mark_invalid(self, state: KeyState, error: Exception) -> None:
+        """The provider refused this key in a check the user is looking at: no event is needed."""
+        with self._lock:
+            state.status, state.cooldown_until, state.last_error = KeyStatus.INVALID, float("inf"), _short(error)
+            index = self._states.index(state) if state in self._states else None
+        if index is not None:
+            self._share(index, state)
+
+    @property
+    def states(self) -> list[KeyState]:
+        return list(self._states)
+
     def _share(self, index: int, source: KeyState) -> None:
         """What is true of the key itself holds for every model of the provider."""
         for pool in (self, *self._scopes.values()):

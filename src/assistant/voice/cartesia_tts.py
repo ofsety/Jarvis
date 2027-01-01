@@ -128,6 +128,11 @@ class CartesiaTTS(TTSProvider):
         ]
 
     def voice_for(self, language: str) -> str:
+        """The voice of the language Jarvis speaks reads everything: sonic-3 knows many languages, and a
+        foreign word in an answer must not bring in somebody else's voice."""
+        spoken = str(getattr(self._config, "language", "") or "")
+        if self.voices.get(spoken):
+            return self.voices[spoken]
         if language in self.voices:
             return self.voices[language]
         with self._lookup_lock:

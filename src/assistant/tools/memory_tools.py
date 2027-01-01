@@ -19,6 +19,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 _MEMORY_TYPES = [t.value for t in MemoryType if t is not MemoryType.CONVERSATION]
 
+#: A memory of this size is shown whole whatever was asked.
+SMALL_MEMORY = 20
+
 
 class _SessionTool(Tool):
     permission = ToolPermission.SAFE
@@ -91,8 +94,8 @@ class MemoryRememberTool(_SessionTool):
 
 class MemorySearchTool(_SessionTool):
     name = "memory_search"
-    description = ("Найти в долговременной памяти по смыслу («где живёт пользователь»). Если точного совпадения "
-                   "нет, вернёт всё, что записано.")
+    description = ("Найти в долговременной памяти и контактах по смыслу («где живёт пользователь», «ник мамы»). "
+                   "Самое подходящее — первым; перескажи всё, что относится к вопросу.")
     parameters = {
         "type": "object",
         "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}},
@@ -102,13 +105,17 @@ class MemorySearchTool(_SessionTool):
     def execute(self, **kwargs: Any) -> ToolResult:
         limit = int(kwargs.get("limit") or 10)
         # Nothing matched: show what is remembered rather than claim there is nothing.
-        entries = (self.session.memory.find(str(kwargs.get("query", "")), limit)
-                   or self.session.memory.search(limit=max(limit, 20)))
+        query, memory = str(kwargs.get("query", "")), self.session.memory
+        entries = memory.find(query, limit)
+        if not entries or memory.count() <= SMALL_MEMORY:  # the best match first, but nothing left out in silence
+            seen = {e.entry_id for e in entries}
+            entries += [e for e in memory.search(limit=max(limit, SMALL_MEMORY)) if e.entry_id not in seen]
+        found: list[dict[str, Any]] = [{"id": e.entry_id, "type": e.memory_type.value, "content": e.content,
+                                        "permanence": e.permanence.value} for e in entries]
+        people = self.session.people_in(query)
         return ToolResult.success(
-            [{"id": e.entry_id, "type": e.memory_type.value, "content": e.content,
-              "permanence": e.permanence.value} for e in entries],
-            tool_name=self.name,
-        )
+            [{"contact_id": c.id, "type": "contact", "name": c.name, "app": c.app, "username": c.username}
+             for c in people] + found, tool_name=self.name)
 
 
 class MemoryForgetTool(_SessionTool):

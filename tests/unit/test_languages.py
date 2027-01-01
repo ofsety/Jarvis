@@ -66,6 +66,9 @@ def test_tables_shown_to_the_user_are_translated() -> None:
     for table in (api.TOOL_TEXT, api.TOOL_NOTES, api.GROUP_TEXT, api.MEMORY_TYPES, api.NOTE_TITLES, api.TASK_STATUS,
                   api.KEY_STATUS, api.CHECKPOINT_REASON):
         texts += table.values()
+    from assistant.tools.telegram_service import LOGIN_ERRORS
+
+    texts += LOGIN_ERRORS.values()
     texts += [text for action in api.QUICK_ACTIONS for text in action]
     assert not [t for t in texts if isinstance(t, str) and CYRILLIC.search(t) and t not in APP]
 
@@ -80,7 +83,7 @@ def test_everything_the_page_and_the_model_get_is_spanish(window) -> None:  # no
     seen = {"prompt": system_prompt("es")}
     for tool in window.app.registry.list_tools():
         seen[tool.name] = tool.to_spec()
-    for method in ("state", "home", "voice", "models", "tools", "activity", "settings", "look", "chat"):
+    for method in ("state", "home", "voice", "models", "tools", "activity", "settings", "setup", "look", "chat"):
         seen[method] = call(window, method)
     for tab in ("facts", "contacts", "projects", "tasks", "checkpoints"):
         seen[tab] = call(window, "memory", tab)

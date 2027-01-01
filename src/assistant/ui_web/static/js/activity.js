@@ -17,7 +17,7 @@
       stop.hidden = !d.task && !J.state.busy;
       J.fill(rows, d.rows.length ? d.rows.map(line) : J.empty(tr("Событий пока нет.")));
     }
-    J.on("activity", (e) => { if (!el.isConnected || (kind && e.kind !== kind)) return; const n = line(e); rows.prepend(n); rows._key = ""; J.spring(n, { opacity: [0, 1], x: [-14, 0] }); });
+    J.on("activity", (e) => { if (!el.isConnected || (kind && e.kind !== kind)) return; const n = line(e); rows.prepend(n); rows._key = ""; J.spring(n, { opacity: [0, 1] }); });
     return { el, ready: load };
   };
 

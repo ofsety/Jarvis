@@ -120,6 +120,8 @@ class FallbackTTS(TTSProvider):
                 self.last_used = provider.name
                 return result
             errors.append(f"{provider.name}: {result.error}")
+            if "no Fish voice" not in str(result.error):  # that only means another voice was chosen
+                logger.warning("TTS %s did not speak: %s", provider.name, result.error)
         return TTSResult(success=False, error=tr("все TTS недоступны: ") + ("; ".join(errors) or tr("нет ключей")))
 
     def synthesize_as(self, text: str, voice_id: str, language: str) -> bytes | None:

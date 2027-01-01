@@ -147,6 +147,7 @@ class OllamaProvider(LLMProvider):
             "messages": [_message_to_ollama(m) for m in messages],
             "stream": stream,
             "options": self._options(),
+            "think": False,  # reasoning would take a minute before the first word
         }
         if self.keep_alive:
             payload["keep_alive"] = self.keep_alive
@@ -244,14 +245,9 @@ class OllamaProvider(LLMProvider):
             return False
         try:
             models = data.get("models") or []
-            names = set()
-            for entry in models:
-                name = str(entry.get("name", "")).strip().lower()
-                if name:
-                    names.add(name)
-                    names.add(name.split(":")[0])
+            names = {str(entry.get("name", "")).strip().lower() for entry in models}
             wanted = str(self.model or "").strip().lower()
-            if wanted and names and wanted not in names and wanted.split(":")[0] not in names:
+            if wanted and names and wanted not in names and f"{wanted}:latest" not in names:
                 return False
         except Exception:
             pass
