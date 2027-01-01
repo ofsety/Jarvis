@@ -52,6 +52,8 @@ class VoicePage(QWidget):
     _hf_state = Signal(str, str)
     _hf_level = Signal(int)
     _hf_exchange = Signal(str, str)
+    #: The text of the phrase being said (voice/hands_free.py, on_draft).
+    draft = Signal(object)
     #: Hands-free state for the tray icon ("armed", "recording", "speaking" ...).
     listening_state = Signal(str)
     #: Something shown on the voice page changed (the web page re-reads it).
@@ -86,7 +88,7 @@ class VoicePage(QWidget):
         self.level.setToolTip(tr("Уровень сигнала микрофона"))
         self.continuation = QSpinBox()
         self.continuation.setRange(0, 30)
-        self.continuation.setValue(int(voice_cfg.get("continuation_s", 8)))
+        self.continuation.setValue(int(voice_cfg.get("continuation_s", 4)))
         self.continuation.setSuffix(tr(" с продолжение"))
         self.continuation.setToolTip(tr("Сколько слушать уточнение после ответа без повторного «Джарвис»"))
         self.continuation.valueChanged.connect(self._continuation_changed)
@@ -98,6 +100,9 @@ class VoicePage(QWidget):
         self.autostart = QCheckBox(tr("Включать при запуске"))
         self.autostart.setChecked(bool(voice_cfg.get("autostart", False)))
         self.autostart.toggled.connect(lambda on: save_user_overrides({"voice": {"autostart": bool(on)}}))
+        self.live_text = QCheckBox(tr("Показывать текст, пока я говорю"))
+        self.live_text.setChecked(bool(voice_cfg.get("live_text", True)))
+        self.live_text.toggled.connect(self._live_text_changed)
         self.barge = QComboBox()
         self.barge.addItem(tr("Перебивать голосом — динамики (эхоподавление)"), "auto")
         self.barge.addItem(tr("Перебивать голосом — наушники"), "headphones")
@@ -121,6 +126,7 @@ class VoicePage(QWidget):
         ho.addWidget(self.continuation)
         ho.addWidget(self.threshold)
         ho.addWidget(self.autostart)
+        ho.addWidget(self.live_text)
         ho.addStretch(1)
         hv.addLayout(ho)
         hv.addWidget(self.barge)
@@ -269,6 +275,7 @@ class VoicePage(QWidget):
                 on_state=lambda st, d: self._hf_state.emit(st, d),
                 on_level=lambda v: self._hf_level.emit(v),
                 on_exchange=lambda r, t: self._hf_exchange.emit(r, t),
+                on_draft=self.draft.emit,
             )
 
         def _ready(loop: Any) -> None:
@@ -315,6 +322,12 @@ class VoicePage(QWidget):
             except Exception:
                 pass
             self.hf = None
+
+    def _live_text_changed(self, on: bool) -> None:
+        self.app.config.raw.setdefault("voice", {})["live_text"] = bool(on)
+        save_user_overrides({"voice": {"live_text": bool(on)}})
+        if self.hf is not None:
+            self.hf.set_live_text(bool(on))
 
     def _barge_changed(self, _index: int) -> None:
         mode = str(self.barge.currentData())
@@ -473,8 +486,8 @@ class VoicePage(QWidget):
             self._stop_event.set()
         self._asked += 1
         self.app.agent.cancel()
-        if self._loop is not None and self._loop.running:
-            self._loop.stop_turn()
+        if self.hf is not None and self.hf.running:
+            self.hf.stop_turn()
         elif self.app._voice is not None:
             self.app._voice.stop_speaking()
         self.set_state("idle")
@@ -484,14 +497,12 @@ class VoicePage(QWidget):
         lang = "" if lang == "auto" else lang
 
         def _work() -> list[dict[str, str]]:
-            primary = getattr(self._channel().tts, "primary", None)
-            getter = getattr(primary, "get_voices", None)
-            return getter(lang) if getter else []
+            return self._channel().tts.get_voices(lang)
 
         def _done(voices: list[dict[str, str]]) -> None:
             self.voices.clear()
             self.voices.addItem(tr("Голос по умолчанию для языка"), "")
-            current = set(dict(self.app.config.tts.get("cartesia", {}).get("voices", {})).values())
+            current = {self.app.voice_for(code) for code in ("ru", "en", "uk", "es")}
             for v in voices:
                 mark = tr(" — сейчас") if v["id"] in current else ""
                 self.voices.addItem(f"{v['name']} ({v['language']}){mark}", v["id"])

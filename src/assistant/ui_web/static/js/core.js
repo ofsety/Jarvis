@@ -240,8 +240,8 @@
 
   J.toggle = (on, onchange, label) => {
     const el = h("button.toggle", { type: "button", role: "switch", "aria-label": label, "aria-checked": String(!!on) }, h("i"));
-    el.set = (v) => el.setAttribute("aria-checked", String(!!v));
-    el.addEventListener("click", () => { const v = el.getAttribute("aria-checked") !== "true"; el.set(v); onchange(v); });
+    el.set = (v) => el.setAttribute("aria-checked", String(!!v)); el.get = () => el.getAttribute("aria-checked") === "true";
+    el.addEventListener("click", () => { const v = !el.get(); el.set(v); onchange(v); });
     return el;
   };
 

@@ -174,6 +174,7 @@ class WebApi:
         #: Every open page (main window, listening overlay) gets the events.
         self.pages: list[Callable[[str, Any], None]] = []
         self.tool = ""
+        self._acted = False  # something was done for the phrase in view: it cannot be taken back
         self._probes: dict[str, str] = {}
         self._voices: dict[str, list[dict[str, Any]]] = {}
         self._methods = {fn.page_name: getattr(self, attr) for attr, fn in vars(type(self)).items()
@@ -203,16 +204,79 @@ class WebApi:
     def state(self) -> dict[str, Any]:
         voice, busy = self.w.ui.state, self.w.chat.busy
         scene = scene_state(voice, busy, self.tool)
-        return {"scene": scene, "text": state_text(scene, voice, self.tool), "voice": voice, "busy": busy,
+        greeting = getattr(self.w.voice.hf, "greeting", "") if voice == "speaking" else ""
+        return {"scene": scene, "text": greeting or state_text(scene, voice, self.tool), "voice": voice, "busy": busy,
                 "tool": self.tool, "wake": bool(self.w.voice.wake_on)}
 
     def push_state(self) -> None:
-        self.push("state", self.state())
+        state = self.state()
+        if state["voice"] in ("recording", "continuation") and not self.tool:
+            self._acted = False  # a new phrase (not a question or a recording in the middle of a tool)
+        self.push("state", state)
+
+    # --- the text over the desktop (Win+Alt) ---------------------------------
+
+    @page_method("draft.edit")
+    def draft_edit(self) -> bool:
+        """The text was clicked: it waits for the user instead of being sent."""
+        hf = self.w.voice.hf
+        if hf is None or self._acted:
+            return False
+        ok = bool(hf.edit())
+        if ok and self.w.overlay is not None:
+            self.w.overlay.take_focus()
+        return ok
+
+    @page_method("draft.send")
+    def draft_send(self, text: str) -> None:
+        if self.w.voice.hf is not None:
+            self.w.voice.hf.submit(str(text)[:8000])
+        self._draft_done()
+
+    @page_method("draft.cancel")
+    def draft_cancel(self) -> None:
+        if self.w.voice.hf is not None:
+            self.w.voice.hf.discard()
+        self._draft_done()
+
+    def _draft_done(self) -> None:
+        if self.w.overlay is not None:
+            self.w.overlay.give_focus_back()
+
+    @page_method("overlay.scale")
+    def overlay_scale(self) -> float:
+        from assistant.ui_web.overlay import clean_scale
+
+        return clean_scale(self.app.config.raw.get("ui", {}).get("overlay_scale", 1))
+
+    @page_method("overlay.preview")
+    def overlay_preview(self, scale: float) -> None:
+        """The slider moves: the figure appears over the desktop and follows it."""
+        self.w._make_overlay()
+        if self.w.overlay is not None:
+            self.w.overlay.preview(scale)
+
+    @page_method("overlay.resize")
+    def overlay_resize(self, scale: float) -> None:
+        """The slider was released: this is the size from now on."""
+        from assistant.ui_web.overlay import clean_scale
+
+        value = clean_scale(scale)
+        self.app.config.raw.setdefault("ui", {})["overlay_scale"] = value
+        save_user_overrides({"ui": {"overlay_scale": value}})
+        self.overlay_preview(value)
+
+    @page_method("overlay.spots")
+    def overlay_spots(self, text: list[float] | None = None, ball: list[float] | None = None) -> None:
+        """Where the overlay can be clicked; everywhere else the mouse goes through it."""
+        if self.w.overlay is not None:
+            self.w.overlay.set_spots(text, ball)
 
     def on_event(self, ev: Any) -> None:
         """Assistant events (GUI thread)."""
         if ev.kind == "tool_call":
             self.tool = str(ev.data.get("tool") or ev.message)
+            self._acted = True
             self.push_state()
         elif ev.kind == "tool_done":
             self.tool = ""
@@ -277,9 +341,7 @@ class WebApi:
     def voices(self, lang: str = "") -> list[dict[str, Any]]:
         lang = str(lang or self.app.lang)
         if not self._voices.get(lang):
-            primary = getattr(self.app.voice_channel().tts, "primary", None)
-            getter = getattr(primary, "get_voices", None)
-            found = getter(lang) if getter else []
+            found = self.app.voice_channel().tts.get_voices(lang)
             self._voices[lang] = [{"id": v["id"], "name": v["name"], "language": v.get("language", lang)}
                                   for v in found]
         return self._voices[lang]
@@ -300,8 +362,10 @@ class WebApi:
 
     @page_method("stop")
     def stop(self) -> None:
-        self.w.voice.stop_all()
-        self.w.chat.stop()
+        try:
+            self.w.voice.stop_all()
+        finally:  # whatever goes wrong with the one, the other must stop
+            self.w.chat.stop()
 
     # --- chat ----------------------------------------------------------------
 
@@ -422,6 +486,7 @@ class WebApi:
             "threshold": round(v.threshold.value(), 2), "autostart": v.autostart.isChecked(),
             "barge": v.barge.currentData(), "input_lang": v.lang.currentData(),
             "max_len": v.max_len.value(), "to_agent": v.to_agent.isChecked(),
+            "live_text": v.live_text.isChecked(),
             "speak_reply": v.speak_reply.isChecked(), "heard": v.heard.text(), "lang": self.app.lang,
             "voice": self.app.voice_for(), "ptt": v.state,
             "phrases": [p.capitalize() for p in self.app.wake_phrases()],
@@ -438,7 +503,7 @@ class WebApi:
             save_user_overrides({"voice": {"wake_threshold": round(v.threshold.value(), 2)}})
         elif key == "max_len":
             v.max_len.setValue(int(value))
-        elif key in ("autostart", "to_agent", "speak_reply"):
+        elif key in ("autostart", "to_agent", "speak_reply", "live_text"):
             getattr(v, key).setChecked(bool(value))
         elif key in ("barge", "input_lang"):
             box = v.barge if key == "barge" else v.lang
@@ -742,6 +807,7 @@ class WebApi:
     def settings(self) -> dict[str, Any]:
         from assistant.agent.style import ADDRESS, CUSTOM_LIMIT, LENGTHS, TONES
         from assistant.ui_qt.tray import autostart_enabled
+        from assistant.voice.greetings import CUSTOM_CHARS, CUSTOM_MAX
 
         cfg, style = self.app.config, self.app.style
         known = list(cfg.chain)
@@ -757,12 +823,14 @@ class WebApi:
             "max_out": cfg.max_output_tokens,
             "confirm": str(cfg.raw.get("permissions", {}).get("confirm", "high")),
             "style": style.to_dict(), "custom_limit": CUSTOM_LIMIT,
+            "greetings": {**self.app.greetings.to_dict(), "max": CUSTOM_MAX, "chars": CUSTOM_CHARS},
             "options": {"length": [[k, tr(v[0])] for k, v in LENGTHS.items()],
                         "tone": [[k, tr(v[0])] for k, v in TONES.items()],
                         "address": [[k, tr(v[0])] for k, v in ADDRESS.items()]},
             "autostart": autostart_enabled(),
+            "overlay_scale": self.overlay_scale(), "live_text": self.w.voice.live_text.isChecked(),
             "keys": {"path": str(store.path), "found": store.file_exists,
-                     "counts": [[n, counts.get(n.upper(), 0)] for n in ("NVIDIA", "Groq", "Cartesia", "OpenRouter")]},
+                     "counts": [[n, counts.get(n.upper(), 0)] for n in ("NVIDIA", "Groq", "Cartesia", "Fish", "OpenRouter")]},
         }
 
     @page_method("settings.save")
@@ -787,6 +855,20 @@ class WebApi:
         style = {k: str(v) for k, v in dict(data.get("style") or {}).items()}
         style["custom"] = style.get("custom", "")[:CUSTOM_LIMIT]
         self.app.set_style(ReplyStyle.from_config(style))
+        if isinstance(data.get("greetings"), dict):
+            self.app.set_greetings(data["greetings"])
+
+    @page_method("settings.greet", slow=True)
+    def settings_greet(self) -> str:
+        """Say one of the saved greetings now."""
+        channel = self.app.voice_channel()
+        if channel.is_speaking:
+            channel.stop_speaking()
+        made = self.app.greeter().sample()
+        if made is None:
+            raise ApiError(tr("Нет приветствия или голоса для него. Проверьте список и ключи."))
+        channel.play_wav(made[1], block=False)
+        return made[0]
 
     @page_method("settings.autostart")
     def settings_autostart(self, on: bool) -> bool:

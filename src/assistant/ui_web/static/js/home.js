@@ -46,23 +46,7 @@
     const pointer = (e) => {
       const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left - b.width * .57) / b.width, y = (e.clientY - b.top - b.height / 2) / b.height;
       sphere.pointer(Math.max(-1, Math.min(1, x * 1.6)), Math.max(-1, Math.min(1, y * 1.6)));
-      nudge(e);
     };
-    // letters step away from the cursor
-    const nudge = (e) => {
-      if (!J.moves()) return;
-      if (J.style() !== "pixel") {     // they warm up or rise instead (CSS, --near)
-        [...word.children].forEach((el) => { const b = el.getBoundingClientRect(), d = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)); el.style.setProperty("--near", Math.max(0, 1 - d / 210).toFixed(3)); });
-        return;
-      }
-      [...word.children].forEach((el) => {
-        const b = el.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2), d = Math.hypot(dx, dy), k = Math.max(0, 1 - d / 190);
-        const y = -Math.round(k * k * 5) * 4;                 // in whole "pixels"
-        if (el._y !== y) { el._y = y; J.spring(el, { y }, { stiffness: 380, damping: 16 }); }
-      });
-    };
-    const calm = () => [...word.children].forEach((el) => { el.style.setProperty("--near", 0); if (el._y) { el._y = 0; J.spring(el, { y: 0 }, { stiffness: 260, damping: 14 }); } });
-
     const fit = () => {
       const room = hero.querySelector(".hero-text").clientWidth;
       if (!room) return;
@@ -97,7 +81,7 @@
       if (!J.same(quota, d.quotas)) J.fill(quota, d.quotas.map((q) => [h("span", J.cap(q.provider)),
         h("span.keys", { title: tr("Рабочих ключей: {0} из {1}", q.ok, q.keys) }, Array.from({ length: q.keys }, (_, i) => h("i.mark" + (i < q.ok ? "" : i < q.ok + q.bad ? ".bad" : ".off")))),
         h("span.left", !q.keys ? tr("нет ключа") : q.requests != null ? tr("ещё {0}", J.plural(q.requests, tr("запрос"), tr("запроса"), tr("запросов"))) : q.ok === q.keys ? tr("готов") : tr("{0} из {1} работают", q.ok, q.keys))]));
-      if (d.voice && !voice.value) voice.set(d.voice);
+      if (d.voice && voice.value !== d.voice) voice.set(d.voice);
     };
     const load = async () => {
       const d = await J.run("stats", range);
@@ -109,7 +93,7 @@
     const voices = async () => {
       const d = await J.call("home").catch(() => null);          // the language first: each has its own voices
       const list = await J.call("voices", d ? d.lang : lang.value).catch(() => []);
-      voice.placeholder = list.length ? tr("Выберите голос") : tr("Нет ключа Cartesia");
+      voice.placeholder = list.length ? tr("Выберите голос") : tr("Нет ключа для голосов");
       voice.options(list.map((v) => [v.id, v.name.split(" - ")[0], v.name.split(" - ")[1]]), d ? d.voice : "");
     };
 
@@ -142,18 +126,18 @@
       el: page, arrive, letters, sphere, ready: refresh,
       /** Where the figure stands in the window: x, y, radius. */
       seat() { const b = canvas.getBoundingClientRect(), o = sphere.opts; return [b.left + b.width * o.x, b.top + b.height * o.y, Math.min(b.width * (o.fitW || 1), b.height) * o.size]; },
-      restyle() { seat(); style.set(J.style()); [...word.children].forEach((el) => { el._y = 0; el.style.transform = ""; el.style.setProperty("--near", 0); }); fit(); chart.restyle(); },
+      restyle() { seat(); style.set(J.style()); fit(); chart.restyle(); refresh(); },   // a style may bring its own voice
       enter() {
         fit(); sphere.start(); refresh(); load();
         if (!loaded) { loaded = true; voices(); }
-        document.addEventListener("pointermove", pointer, { passive: true }); hero.addEventListener("pointerleave", calm);
+        document.addEventListener("pointermove", pointer, { passive: true });
         addEventListener("resize", fit);
         timer = setInterval(refresh, 8000); tips = setInterval(() => { tip++; say(); }, 14000);
         style.set(J.style()); if (chart.restyle) chart.restyle();
         if (!J.booted) arrive(); else sphere.reveal = 1;
         J.booted = true;
       },
-      leave() { sphere.stop(); clearInterval(timer); clearInterval(tips); document.removeEventListener("pointermove", pointer); removeEventListener("resize", fit); calm(); },
+      leave() { sphere.stop(); clearInterval(timer); clearInterval(tips); document.removeEventListener("pointermove", pointer); removeEventListener("resize", fit); },
     };
   };
 })();

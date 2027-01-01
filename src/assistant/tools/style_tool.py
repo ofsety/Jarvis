@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from assistant.agent.style import ADDRESS, LENGTHS, TONES, ReplyStyle, apply_change
+from assistant.agent.style import ADDRESS, LENGTHS, SIR, TONES, ReplyStyle, apply_change
 from assistant.i18n import tr
 from assistant.tools.base import Tool, ToolPermission, ToolResult
 
@@ -22,6 +22,7 @@ class ReplyStyleTool(Tool):
             "voice_length": {"type": "string", "enum": list(LENGTHS), "description": "Длина голосовых ответов"},
             "tone": {"type": "string", "enum": list(TONES)},
             "address": {"type": "string", "enum": list(ADDRESS), "description": "ty = на «ты», vy = на «вы»"},
+            "sir": {"type": "string", "enum": list(SIR), "description": "Называть пользователя «сэр»"},
             "custom": {"type": "string", "description": "Свои правила целиком (заменяют прежние); '' — убрать"},
         },
         "required": [],

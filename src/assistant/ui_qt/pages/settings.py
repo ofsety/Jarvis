@@ -132,7 +132,7 @@ class SettingsPage(QWidget):
         store = app.providers.secrets
         counts = store.summary()
         lines = [tr("Файл ключей: {0}", store.path), tr("Найден") if store.file_exists else tr("Файл не найден")]
-        for name in ("NVIDIA", "GROQ", "CARTESIA", "OPENROUTER"):
+        for name in ("NVIDIA", "GROQ", "CARTESIA", "FISH", "OPENROUTER"):
             lines.append(tr("{0}: ключей {1}", name, counts.get(name, 0)))
         keys_box = QGroupBox(tr("API-ключи"))
         kv = QVBoxLayout(keys_box)
@@ -188,6 +188,7 @@ class SettingsPage(QWidget):
             voice_length=str(self.style_voice_length.currentData()),
             tone=str(self.style_tone.currentData()),
             address=str(self.style_address.currentData()),
+            sir=self.app.style.sir,
             custom=self.style_custom.toPlainText()[:CUSTOM_LIMIT],
         ).normalized()
 

@@ -24,7 +24,7 @@
 
   function code(text, lang) {
     const copy = h("button.icon-btn", { type: "button", title: tr("Скопировать"), "aria-label": tr("Скопировать код"), "data-ico": "" }, J.icon("copy"));
-    copy.addEventListener("click", async () => { await J.call("copy", text); copy.replaceChildren(J.icon("check")); J.playIcon(copy.firstChild); setTimeout(() => copy.replaceChildren(J.icon("copy")), 1500); });
+    copy.addEventListener("click", async () => { await J.call("copy", text); copy.replaceChildren(J.icon("check")); setTimeout(() => copy.replaceChildren(J.icon("copy")), 1500); });
     return h("div.code", h("header", h("span", lang || tr("код")), copy), h("pre", h("code", text)));
   }
 

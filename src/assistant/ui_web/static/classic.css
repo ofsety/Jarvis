@@ -1,17 +1,17 @@
 /* «Классика»: glass and lamplight. Nothing is outlined in black; things are lit.
-   A light follows the cursor over every control (--mx, --my from effects.js) and icons near it warm up (--near). */
+   The control under the cursor is lit from within (--lamp); nothing moves with the cursor. */
 :root[data-style=classic] {
   --step: 0px; --ease: cubic-bezier(.22,.8,.24,1);
   --glass: color-mix(in oklab, var(--ink) 6%, transparent); --glass-2: color-mix(in oklab, var(--ink) 11%, transparent);
   --line: color-mix(in oklab, var(--ink) 12%, transparent); --soft: color-mix(in oklab, var(--ink) 6%, transparent);
-  --lamp: radial-gradient(150px circle at var(--mx, -300px) var(--my, -300px), color-mix(in oklab, var(--light) 34%, transparent), transparent 72%);
+  --lamp: radial-gradient(150px circle at 50% 50%, color-mix(in oklab, var(--light) 34%, transparent), transparent 72%);
 }
 [data-style=classic] body { background: radial-gradient(1100px 700px at 74% 24%, color-mix(in oklab, var(--accent) 9%, var(--paper)), transparent 70%), var(--paper); transition: background-color .5s; }
 [data-style=classic] ::selection { background: var(--accent); color: var(--on-accent); }
 [data-style=classic] :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 4px; }
 [data-style=classic] ::-webkit-scrollbar-thumb { border-radius: 9px; border: 4px solid transparent; background-clip: content-box; }
 [data-style=classic] a:hover, [data-style=classic] .link:hover { text-decoration-thickness: 1px; text-shadow: 0 0 18px var(--light); }
-[data-style=classic] .ico { stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 calc(var(--near, 0)*9px) color-mix(in oklab, var(--light) calc(var(--near, 0)*100%), transparent)); }
+[data-style=classic] .ico { stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 [data-style=classic] .ico .solid { fill: none; }
 
 [data-style=classic] .side { background: none; border-right: 0; }
@@ -27,7 +27,7 @@
 [data-style=classic] .btn:hover { background: var(--lamp), var(--glass-2); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--light) 60%, transparent); }
 [data-style=classic] .btn:active { translate: none; scale: .97; }
 [data-style=classic] .btn.primary { background: var(--ink); color: var(--paper); font-weight: 600; box-shadow: 0 0 34px -6px color-mix(in oklab, var(--light) 85%, transparent); }
-[data-style=classic] .btn.primary:hover { background: radial-gradient(120px circle at var(--mx) var(--my), color-mix(in oklab, var(--light) 75%, var(--ink)), transparent 75%), var(--ink); color: var(--paper); box-shadow: 0 0 52px -2px var(--light); }
+[data-style=classic] .btn.primary:hover { background: radial-gradient(120px circle at 50% 50%, color-mix(in oklab, var(--light) 75%, var(--ink)), transparent 75%), var(--ink); color: var(--paper); box-shadow: 0 0 52px -2px var(--light); }
 [data-style=classic] .btn.danger { background: var(--bad); color: var(--paper); box-shadow: none; }
 [data-style=classic] .btn.big { padding: 13px 28px; }
 [data-style=classic] .icon-btn:hover { background: var(--lamp), var(--glass); }
@@ -53,7 +53,6 @@
 
 [data-style=classic] .hero canvas { width: 76%; }
 [data-style=classic] .wordmark { font-weight: 700; letter-spacing: -.035em; margin-left: .07em; }
-[data-style=classic] .wordmark span { transition: text-shadow .5s, color .5s; text-shadow: 0 0 calc(var(--near, 0)*46px) color-mix(in oklab, var(--light) calc(var(--near, 0)*100%), transparent); }
 [data-style=classic] .now { font-weight: 500; margin-top: 30px; } [data-style=classic] .now::after { width: .42em; height: .42em; border-radius: 50%; vertical-align: .12em; margin-left: .5em; box-shadow: 0 0 14px 3px var(--light); animation: ember 2.8s ease-in-out infinite; }
 @keyframes ember { 50% { opacity: .35; scale: .8; } }
 [data-style=classic] .bubble { border-radius: 18px 18px 18px 5px; background: color-mix(in oklab, var(--ink) 8%, var(--paper)); box-shadow: inset 0 0 0 1px var(--line), 0 0 44px -14px var(--light); padding: 11px 17px; } [data-style=classic] .bubble::after { display: none; }

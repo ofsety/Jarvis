@@ -14,12 +14,12 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from assistant.agent.core import AgentConfig, AgentCore
 from assistant.agent.session import Session
-from assistant.agent.style import ReplyStyle
-from assistant.config.providers import JarvisConfig, load_config, save_user_overrides
+from assistant.agent.style import MANNERS, ReplyStyle
+from assistant.config.providers import JarvisConfig, deep_merge, load_config, save_user_overrides
 from assistant.config.settings import load_settings
 from assistant.core.events import EventBus
 from assistant.i18n import LANGUAGES, set_language, tr
@@ -27,6 +27,9 @@ from assistant.llm.base import Message
 from assistant.llm.factory import ProviderSet, build_providers
 from assistant.memory.database import Database
 from assistant.tools.registry import ToolRegistry
+
+if TYPE_CHECKING:  # the voice package is loaded when it is needed
+    from assistant.voice.greetings import Greeter, Greetings, Manner
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +102,15 @@ def user_folders() -> str:
     return (tr("ПАПКИ ПОЛЬЗОВАТЕЛЯ: ") + "; ".join(out) + ".") if out else ""
 
 
+def reply_style(raw: dict[str, Any] | None, interface: str = "") -> ReplyStyle:
+    """The saved style; an interface style with a manner of its own has its own tone and address."""
+    raw = dict(raw or {})
+    if interface in MANNERS:
+        raw.update(MANNERS[interface])
+        raw.update(dict(raw.get("by_style") or {}).get(interface) or {})
+    return ReplyStyle.from_config(raw)
+
+
 def system_prompt(lang: str = "ru", style: ReplyStyle | None = None) -> str:
     base = " ".join(filter(None, (tr(PERSONA), tr(MEMORY_POLICY), tr(SAFETY_POLICY), tr(DESKTOP_POLICY),
                                   (style or ReplyStyle()).prompt())))
@@ -132,6 +144,9 @@ class App:
     lang: str = "ru"
     style: ReplyStyle = field(default_factory=ReplyStyle)
     _voice: Any = field(default=None, repr=False)
+    _greeter: Greeter | None = field(default=None, repr=False)
+    #: The style of the interface and the voices it brings (ui_web/packs.py).
+    _style_voice: tuple[str, dict[str, str]] = field(default_factory=lambda: ("", {}), repr=False)
 
     def __post_init__(self) -> None:
         # Telegram voice messages play through the voice channel (built on demand).
@@ -239,38 +254,117 @@ class App:
         search = self.registry.get("web_search")
         if search is not None and hasattr(search, "_language"):
             search._language = lang
+        self._refresh_greetings()
         if save:
             save_user_overrides({"app": {"lang": lang}})
         self.events.publish("language", tr("Язык ответов: {0}", lang), {"lang": lang})
 
     def voice_for(self, lang: str | None = None) -> str:
-        voices = dict(self.config.tts.get("cartesia", {}).get("voices", {}) or {})
-        return str(voices.get(lang or self.lang) or "")
+        """The chosen voice: «fish:<id>» or an id of Cartesia. A style may have a voice of its own."""
+        tts, lang = self.config.tts, lang or self.lang
+        style, own = self._style_voice
+        if own.get(lang):
+            chosen = dict(tts.get("by_style", {}) or {}).get(style, {})
+            return str(chosen.get(lang) or own[lang])
+        voices = dict(tts.get("cartesia", {}).get("voices", {}) or {})
+        return str(dict(tts.get("choice", {}) or {}).get(lang) or voices.get(lang) or "")
 
     def set_voice(self, voice_id: str, lang: str | None = None, *, save: bool = True) -> None:
-        """Jarvis' Cartesia voice for ``lang`` (applies to the next phrase)."""
+        """Jarvis' voice for ``lang`` (applies to the next phrase)."""
         lang = lang or self.lang
         if not voice_id:
             return
+        if self._style_voice[1].get(lang):  # the other styles keep theirs
+            change: dict[str, Any] = {"by_style": {self._style_voice[0]: {lang: voice_id}}}
+        elif voice_id.startswith("fish:"):  # the voice of Cartesia stays as the spare one
+            change = {"choice": {lang: voice_id}}
+        else:
+            change = {"choice": {lang: ""}, "cartesia": {"voices": {lang: voice_id}}}
         if save:
-            save_user_overrides({"tts": {"cartesia": {"voices": {lang: voice_id}}}})
-        self.config.raw.setdefault("tts", {}).setdefault("cartesia", {}).setdefault("voices", {})[lang] = voice_id
-        primary = getattr(getattr(self._voice, "tts", None), "primary", None)
-        if primary is not None and hasattr(primary, "set_voice"):
-            primary.set_voice(voice_id, lang)
+            save_user_overrides({"tts": change})
+        self.config.raw["tts"] = deep_merge(self.config.raw.get("tts", {}), change)
+        self._apply_voices()
+        self._refresh_greetings()
+
+    def use_style_voice(self, style: str, voices: dict[str, str]) -> None:
+        """The interface changed its style; ``voices``: the ones the style brings, per language."""
+        before = self._style_voice[0]
+        self._style_voice = (style, dict(voices))
+        self._apply_voices()
+        if style != before and (style in MANNERS or before in MANNERS):
+            self._speak_as(reply_style(self.config.raw.get("style"), style))
+        self._refresh_greetings()
+
+    def _apply_voices(self) -> None:
+        tts = getattr(self._voice, "tts", None)
+        if tts is not None and hasattr(tts, "set_voice"):
+            for lang in ("ru", "en", "uk", "es"):
+                tts.set_voice(self.voice_for(lang), lang)
+
+    # --- greetings (voice/greetings.py) ----------------------------------------
+
+    @property
+    def greetings(self) -> Greetings:
+        from assistant.voice.greetings import Greetings
+
+        return Greetings.from_config(self.config.raw.get("greetings"))
+
+    def set_greetings(self, value: dict[str, Any]) -> None:
+        from assistant.voice.greetings import Greetings
+
+        new = Greetings.from_config(value)
+        if new != self.greetings:
+            self.config.raw["greetings"] = new.to_dict()
+            save_user_overrides({"greetings": new.to_dict()})
+            self._refresh_greetings()
+
+    def greeter(self) -> Greeter:
+        if self._greeter is None:
+            from assistant.voice.greetings import Greeter
+            from assistant.voice.speech_text import normalize_for_speech
+
+            tts = self.voice_channel().tts
+
+            def record(text: str, voice: str, lang: str) -> bytes | None:
+                as_voice = getattr(tts, "synthesize_as", None)
+                return as_voice(normalize_for_speech(text), voice, lang) if as_voice is not None else None
+
+            self._greeter = Greeter(record, self._manner, lambda: self.greetings,
+                                    load_settings().data_dir / "cache" / "greetings")
+        return self._greeter
+
+    def _manner(self) -> Manner:
+        from assistant.ui_web import packs
+        from assistant.voice.greetings import Manner
+
+        style = self._style_voice[0]
+        return Manner(self.style.tone, self.style.address, self.style.sir == "yes", style,
+                      packs.greetings_of(style, self.lang), self.voice_for(), self.lang)
+
+    def _refresh_greetings(self) -> None:
+        if self._greeter is not None:
+            self._greeter.refresh()
 
     def set_style(self, style: ReplyStyle, *, save: bool = True) -> None:
         """New reply style: applies from the next answer, saved to jarvis.toml."""
-        self.style = style.normalized()
+        self._speak_as(style.normalized())
+        change: dict[str, Any] = self.style.to_dict()
+        interface = self._style_voice[0]
+        if interface in MANNERS:  # this style of the interface has a manner of its own, the others keep theirs
+            change["by_style"] = {interface: {k: change.pop(k) for k in MANNERS[interface]}}
+        self.config.raw["style"] = deep_merge(dict(self.config.raw.get("style", {}) or {}), change)
+        if save:
+            save_user_overrides({"style": change})
+        self._refresh_greetings()
+        self.events.publish("style", tr("Стиль ответов изменён"), self.style.to_dict())
+
+    def _speak_as(self, style: ReplyStyle) -> None:
+        self.style = style
         prompt = system_prompt(self.lang, self.style)
         self.session.system_prompt = prompt
         config = getattr(self.agent, "_config", None)
         if config is not None:
             config.system_prompt = prompt
-        self.config.raw["style"] = self.style.to_dict()
-        if save:
-            save_user_overrides({"style": self.style.to_dict()})
-        self.events.publish("style", tr("Стиль ответов изменён"), self.style.to_dict())
 
     def voice_channel(self, audio_config: Any = None) -> Any:
         """Lazily build the voice channel (STT/TTS chains share the key pools)."""
@@ -283,6 +377,7 @@ class App:
                 audio_config=audio_config,
                 on_event=self.events.callback(),
             )
+            self._apply_voices()
         return self._voice
 
     def wake_phrases(self) -> tuple[str, ...]:
@@ -309,8 +404,9 @@ class App:
             wake_enabled=bool(v.get("wake_enabled", True)),
             barge_in=str(v.get("barge_in", "auto")),
             barge_in_min_ms=int(v.get("barge_in_min_ms", 320)),
-            # «Джарвис» and then silence: stop listening after the same 8 s.
-            start_timeout_s=float(v.get("continuation_s", 8)),
+            live_text=bool(v.get("live_text", True)),
+            # «Джарвис» and then silence: stop listening after the same 4 s.
+            start_timeout_s=float(v.get("continuation_s", 4)),
         )
 
     def hands_free(self, wake_enabled: bool | None = None, **callbacks: Any) -> Any:
@@ -324,10 +420,12 @@ class App:
         if wake_enabled is not None:
             wake.wake_enabled = wake_enabled
         loop = HandsFreeLoop(self.agent, channel, WakeWordListener(wake),
-                             continuation_s=float(v.get("continuation_s", 8)),
+                             continuation_s=float(v.get("continuation_s", 4)),
                              # Whisper detects the language itself (ru/uk/en/es mixed use).
                              language=None, cues=bool(v.get("cues", True)),
                              wake_phrases=wake.phrases, **callbacks)
+        loop.greet = self.greeter().greet
+        self.greeter().warm()
         # Voice messages are recorded by the loop's listener (it owns the mic).
         recorder = getattr(self.registry.get("telegram_voice_record"), "recorder", None)
         if recorder is not None:

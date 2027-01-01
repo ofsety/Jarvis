@@ -40,12 +40,15 @@ from pathlib import Path
 from typing import Any, Callable
 
 from assistant.i18n import set_language, tr
+from assistant.voice.draft import PATIENT_SOURCES, SILENT_SOURCES, DraftTap
 
 logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
 FRAME = 1280  # 80 ms, the frame size openWakeWord expects
 FRAME_MS = FRAME * 1000 // SAMPLE_RATE
+#: A word is finished within this time (1.2 s) when the text is taken over for editing.
+CUT_WAIT_FRAMES = 15
 
 
 @dataclass
@@ -90,6 +93,8 @@ class WakeConfig:
     barge_in: str = "auto"
     #: Speech needed to interrupt, ms.
     barge_in_min_ms: int = 320
+    #: Report the words of a phrase while it is being said (voice/draft.py).
+    live_text: bool = False
 
 
 #: Offline model per language. «Jarvis» said by a Spaniard is another set of sounds: the Russian
@@ -155,7 +160,7 @@ class EndpointDetector:
         """``end_silence_ms`` / ``max_phrase_s`` override the config for one
         capture (a voice message tolerates long pauses and runs for minutes)."""
         self.cfg = cfg
-        self.start_frames_left = max(1, int(start_timeout_s * 1000 / FRAME_MS))
+        self.start_frames_left = self.patience = max(1, int(start_timeout_s * 1000 / FRAME_MS))
         self.max_frames = int((max_phrase_s or cfg.max_phrase_s) * 1000 / FRAME_MS)
         self.need_speech = max(1, cfg.min_speech_ms // FRAME_MS)
         self.end_frames = max(1, (end_silence_ms or cfg.end_silence_ms) // FRAME_MS)
@@ -195,6 +200,7 @@ class ListenerCore:
         self._last_wake = -1e9
         self._source = ""
         self._settle = 0
+        self._cut: tuple[float, str, int] | None = None  # asked for, waiting for a gap in the speech
         #: The current speech segment while armed (for the vosk engine,
         #: whose wake word is part of the phrase: «Джарвис, открой …»).
         self._seg: list[bytes] = []
@@ -208,8 +214,39 @@ class ListenerCore:
         self._begin_capture(timeout_s, source, end_silence_ms, max_phrase_s)
         return [("capture", source)]
 
+    def cut(self, timeout_s: float, source: str) -> list[tuple]:
+        """The phrase so far is handed over and the microphone stays open for more.
+
+        In the middle of speech it waits for the gap between words, but not long."""
+        if self.state == "capture" and self._phrase and self._endpoint is not None \
+                and self._endpoint.silence_run < 2:
+            self._cut = (timeout_s, source, CUT_WAIT_FRAMES)
+            return []
+        return self._cut_now(timeout_s, source)
+
+    def _cut_now(self, timeout_s: float, source: str) -> list[tuple]:
+        said = b"".join(self._phrase) if self.state == "capture" else b""
+        self._begin_capture(timeout_s, source)
+        return ([("part", said)] if said else []) + [("capture", source)]
+
+    @property
+    def live_phrase(self) -> list[bytes]:
+        """The frames of the phrase being said, if its text may be shown."""
+        return self._phrase if self.state == "capture" and self._source not in SILENT_SOURCES else []
+
+    @property
+    def out_of_patience(self) -> bool:
+        """Sound has been going on for as long as he waits for a phrase to begin."""
+        return (self.state == "capture" and self._source not in PATIENT_SOURCES and self._endpoint is not None
+                and self._endpoint.started and len(self._phrase) >= self._endpoint.patience)
+
+    def give_up(self) -> list[tuple]:
+        """Not one clear word: the same as silence."""
+        return [("no_speech", self._source, "unclear"), *self.arm()]
+
     def arm(self) -> list[tuple]:
         self.state = "armed"
+        self._cut = None
         self._endpoint = None
         self._phrase = []
         self._seg = []
@@ -250,6 +287,13 @@ class ListenerCore:
             self._settle = 0 if speech_prob < self.cfg.vad_threshold else self._settle - 1
             return events
         verdict = self._endpoint.feed(speech_prob)
+        if self._cut is not None:
+            timeout_s, source, left = self._cut
+            self._phrase.append(frame)
+            if self._endpoint.silence_run >= 2 or left <= 0:
+                return self._cut_now(timeout_s, source)
+            self._cut = (timeout_s, source, left - 1)
+            return events
         if verdict == "wait":
             self._pre.append(frame)
         elif verdict == "started":
@@ -304,6 +348,7 @@ class ListenerCore:
     def _begin_capture(self, timeout_s: float, source: str, end_silence_ms: int | None = None,
                        max_phrase_s: float | None = None) -> None:
         self.state = "capture"
+        self._cut = None
         self._settle = 0
         self._source = source
         self._phrase = []
@@ -407,15 +452,22 @@ class FrameProcessor:
             self.oww = Model(wakeword_models=[cfg.model], inference_framework="onnx")
             self.key = next(iter(self.oww.models))
         self.rec: Any = None
+        words: Any = None
         if "vosk" in engines:
             try:
                 import vosk
 
                 vosk.SetLogLevel(-1)
-                self.rec = vosk.KaldiRecognizer(vosk.Model(str(vosk_model_dir(cfg))), SAMPLE_RATE)
+                model = vosk.Model(str(vosk_model_dir(cfg)))
+                self.rec = vosk.KaldiRecognizer(model, SAMPLE_RATE)
+                words = vosk.KaldiRecognizer(model, SAMPLE_RATE)
+                # The first decoding is slow (0.2 s), and only of something like speech: not in a phrase.
+                words.AcceptWaveform(b"".join(((i * i * 7919) % 6001 - 3000).to_bytes(2, "little", signed=True)
+                                              for i in range(SAMPLE_RATE)))
             except Exception as exc:  # engine missing: keep the other one
                 if warn:
                     warn(tr("vosk недоступен: {0}: {1}", type(exc).__name__, exc))
+        self.draft = DraftTap(words, cfg.vad_threshold, lambda word: keyword_hit([word], cfg.phrases))
         self.vad = VAD()
         self._init_playback(warn)
         self.feeding = False
@@ -549,6 +601,13 @@ class FrameProcessor:
             self.feeding = False
         self.recent.append(data)
         events = core.process(data, score, prob, now, keyword=hit)
+        if core.live_phrase or self.draft.fed:
+            events = self.draft.step(core.live_phrase, prob, events)
+            if not self.cfg.live_text:  # the words only tell whether somebody really speaks
+                events = [ev for ev in events if ev[0] not in ("words", "pause", "settled")]
+            if self.draft.rec is not None and not self.draft.clear and core.out_of_patience:
+                self.draft.reset()
+                events = events + core.give_up()
         if barge_on and not events:
             rms = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)))
             if self.barge.feed(prob, rms) and self.barge_allowed:
@@ -637,6 +696,12 @@ def _listener_child(conn: Any, cfg_dict: dict[str, Any]) -> None:  # pragma: no 
                              float(cmd[4]) if len(cmd) > 4 and cmd[4] else None)
                     for ev in core.listen_now(float(cmd[1]), str(cmd[2]) if len(cmd) > 2 else "continuation", *extra):
                         conn.send(ev)
+                elif cmd[0] == "cut":
+                    for ev in core.cut(float(cmd[1]), str(cmd[2])):
+                        conn.send(ev)
+                elif cmd[0] == "live_text":
+                    frames.cfg.live_text = bool(cmd[1])
+                    frames.draft.reset()
                 elif cmd[0] == "arm":
                     for ev in core.arm():
                         conn.send(ev)
@@ -692,6 +757,8 @@ class WakeWordListener:
     ("speech_start",) ("utterance", pcm, source) ("no_speech", source)
     ("level", rms) ("error", text) ("stopped",); with playback through the
     child: ("play_started", id) ("play_done", id, completed) ("barge_in",);
+    with ``live_text`` also ("words", part, text) ("pause", part, pcm)
+    ("settled", part), and ("part", pcm) after :meth:`cut`;
     ("warning", text) also when a hung child is restarted.
 
     Threading: commands go through one sender thread, so any thread (GUI
@@ -849,6 +916,14 @@ class WakeWordListener:
 
     def arm(self) -> None:
         self._send("arm")
+
+    def cut(self, seconds: float, source: str) -> None:
+        """Take the phrase so far (event "part") and go on listening."""
+        self._send("cut", float(seconds), source)
+
+    def set_live_text(self, on: bool) -> None:
+        self.cfg.live_text = bool(on)
+        self._send("live_text", bool(on))
 
     def pause(self, paused: bool = True) -> None:
         self._send("pause", paused)

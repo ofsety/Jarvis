@@ -78,6 +78,27 @@ class FallbackTTS(TTSProvider):
     def primary(self) -> TTSProvider | None:
         return self.providers[0] if self.providers else None
 
+    @property
+    def streams(self) -> bool:
+        """Some provider hands the sound over while it is being made (``on_audio``)."""
+        return any(getattr(p, "streams", False) for p in self.providers)
+
+    def get_voices(self, language: str = "") -> list[dict[str, str]]:  # type: ignore[override]
+        """Voices to choose from, of all the providers that have a list of their own."""
+        found: list[dict[str, str]] = []
+        for p in self.providers:
+            if hasattr(p, "pool"):  # not the voices of Windows: they are the last resort
+                found += p.get_voices(language)  # type: ignore[call-arg]
+        return found
+
+    def set_voice(self, voice_id: str, language: str = "ru") -> bool:  # type: ignore[override]
+        """Every provider hears about the choice: the one whose voice it is speaks from now on."""
+        ok = False
+        for p in self.providers:
+            if hasattr(p, "pool"):
+                ok = bool(p.set_voice(voice_id, language)) or ok  # type: ignore[call-arg]
+        return ok
+
     def synthesize(self, text: str, **kwargs: Any) -> TTSResult:
         errors: list[str] = []
         for provider in self.providers:
@@ -100,6 +121,17 @@ class FallbackTTS(TTSProvider):
                 return result
             errors.append(f"{provider.name}: {result.error}")
         return TTSResult(success=False, error=tr("все TTS недоступны: ") + ("; ".join(errors) or tr("нет ключей")))
+
+    def synthesize_as(self, text: str, voice_id: str, language: str) -> bytes | None:
+        """A recording in exactly this voice, without playing it; None if its provider cannot now."""
+        from assistant.voice.fish_tts import PREFIX
+
+        for p in self.providers:
+            fish = voice_id.startswith(PREFIX)
+            if hasattr(p, "pool") and (p.name == "fish") == fish and p.is_available():
+                result = p.synthesize(text, voice_id=voice_id, language=language)
+                return result.audio_data if result.success else None
+        return None
 
     def set_rate(self, rate: int) -> bool:
         ok = False

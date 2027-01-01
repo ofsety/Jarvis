@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +37,10 @@ class Pack:
     key: str
     root: Path
     files: tuple[str, ...]
+    #: The voice Jarvis has in this style until the user picks another: language -> voice.
+    voices: dict[str, str] = field(default_factory=dict)
+    #: What he may say when he is called in this style: language -> phrases.
+    greetings: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def with_suffix(self, suffix: str) -> list[str]:
         return [f"styles/{self.key}/{name}" for name in self.files if name.endswith(suffix)]
@@ -98,7 +102,8 @@ def _load(path: Path) -> Pack:
         if style in theme.STYLES:
             theme.STYLES[style] = theme.STYLES[style]._replace(name=_words(name))
     theme.FORMER.update({str(old): str(new) for old, new in (raw.get("former") or {}).items()})
-    return Pack(key, path.parent, files)
+    return Pack(key, path.parent, files, {str(k): str(v) for k, v in (raw.get("voice") or {}).items()},
+                {str(k): tuple(str(x)[:120] for x in v)[:8] for k, v in (raw.get("greetings") or {}).items()})
 
 
 def _words(value: Any) -> Any:
@@ -115,9 +120,19 @@ def pack_file(name: str) -> Path | None:
     return pack.root / file if pack is not None and file in pack.files else None
 
 
+def voices_of(style: str) -> dict[str, str]:
+    pack = PACKS.get(style)
+    return dict(pack.voices) if pack is not None else {}
+
+
+def greetings_of(style: str, lang: str) -> tuple[str, ...]:
+    pack = PACKS.get(style)
+    return pack.greetings.get(lang, ()) if pack is not None else ()
+
+
 def page_files() -> dict[str, list[str]]:
     """What each pack brought, for its script."""
     return {key: list(pack.files) for key, pack in PACKS.items()}
 
 
-__all__ = ["PACKS", "Pack", "install", "pack_file", "page_files", "styles_dir"]
+__all__ = ["PACKS", "Pack", "greetings_of", "install", "pack_file", "page_files", "styles_dir", "voices_of"]

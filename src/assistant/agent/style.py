@@ -32,6 +32,14 @@ ADDRESS: dict[str, tuple[str, str]] = {
     "vy": ("На «вы»", "Обращайся к пользователю на «вы»."),
 }
 
+SIR: dict[str, tuple[str, str]] = {
+    "no": ("Нет", "Не называй пользователя «сэр»."),
+    "yes": ("Да", "Называй пользователя «сэр»: естественно, не чаще одного раза за ответ."),
+}
+
+#: The manner some interface styles have until the user picks another one while they are on.
+MANNERS: dict[str, dict[str, str]] = {"classic": {"tone": "business", "address": "vy", "sir": "yes"}}
+
 #: For every answer: talk like a person, not like a log or a form.
 LIVE_LANGUAGE = ("Говори живым естественным русским языком, как человек в разговоре, а не как журнал "
                  "событий или анкета. О своих действиях — полными фразами от первого лица: «написал Матвею», "
@@ -56,6 +64,7 @@ class ReplyStyle:
     voice_length: str = "short"
     tone: str = "friendly"
     address: str = "ty"
+    sir: str = "no"
     #: The user's own rules, free text («не извиняйся», «без эмодзи»).
     custom: str = ""
 
@@ -72,6 +81,7 @@ class ReplyStyle:
             voice_length=self.voice_length if self.voice_length in LENGTHS else d.voice_length,
             tone=self.tone if self.tone in TONES else d.tone,
             address=self.address if self.address in ADDRESS else d.address,
+            sir=self.sir if self.sir in SIR else d.sir,
             custom=" ".join((self.custom or "").split())[:CUSTOM_LIMIT],
         )
 
@@ -87,6 +97,7 @@ class ReplyStyle:
             tr(LIVE_LANGUAGE),
             tr(TONES[self.tone][1]),
             tr(ADDRESS[self.address][1]),
+            tr(SIR[self.sir][1]),
             tr("Без вступлений вроде «Конечно!» или «Отличный вопрос» и без повторения вопроса."),
         ]
         if self.custom:
@@ -106,7 +117,8 @@ def apply_change(style: ReplyStyle, changes: dict[str, Any]) -> tuple[ReplyStyle
     """Validated update from the reply_style tool. Returns the new style and error notes."""
     errors: list[str] = []
     data = style.to_dict()
-    for key, options in (("length", LENGTHS), ("voice_length", LENGTHS), ("tone", TONES), ("address", ADDRESS)):
+    for key, options in (("length", LENGTHS), ("voice_length", LENGTHS), ("tone", TONES), ("address", ADDRESS),
+                         ("sir", SIR)):
         value = changes.get(key)
         if value in (None, ""):
             continue

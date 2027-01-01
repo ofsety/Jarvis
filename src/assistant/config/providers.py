@@ -21,7 +21,7 @@ USER_CONFIG_ENV = "JARVIS_CONFIG_FILE"
 
 #: Providers this build knows. Anything else in the config is ignored.
 LLM_PROVIDERS = ("nvidia", "groq", "openrouter", "ollama")
-CLOUD_PROVIDERS = ("nvidia", "groq", "openrouter", "cartesia")
+CLOUD_PROVIDERS = ("nvidia", "groq", "openrouter", "cartesia", "fish")
 
 
 def user_config_path() -> Path:

@@ -446,16 +446,15 @@ class HomePage(QWidget):
     def load_voices(self) -> None:
         """Cartesia voices for the reply language (one light request, in the background)."""
         lang = self.app.lang
-        if not self.app.providers.pools.get("cartesia") or not self.app.providers.pool("cartesia").has_keys:
+        pools = self.app.providers.pools
+        if not any(pools.get(name) and pools[name].has_keys for name in ("cartesia", "fish")):
             self.voice_info.setText(tr("Нет ключа Cartesia: озвучка локальная."))
             self._voices_loaded = True
             return
         self._voices_loaded = True
 
         def _work() -> list[dict[str, str]]:
-            primary = getattr(self.app.voice_channel().tts, "primary", None)
-            getter = getattr(primary, "get_voices", None)
-            return getter(lang) if getter else []
+            return self.app.voice_channel().tts.get_voices(lang)
 
         def _done(voices: list[dict[str, str]]) -> None:
             self._fill_voices(sorted(voices, key=lambda v: v.get("name", "")))

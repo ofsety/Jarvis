@@ -67,13 +67,14 @@ NVIDIA_API_KEY_1="..."
 GROQ_API_KEY_1="..."
 GROQ_API_KEY_2="..."
 CARTESIA_API_KEY_1="..."
+FISH_API_KEY_1="..."
 OPENROUTER_API_KEY_1="..."
 ```
 
 * Число ключей на провайдера не ограничено; порядок — по номеру.
 * Поддерживаются BOM, CRLF, кавычки, `export`, комментарии.
 * Файл важнее переменных окружения. Дубликаты значений отбрасываются.
-* Загружаются только ключи NVIDIA/GROQ/CARTESIA/OPENROUTER. Посторонние (например,
+* Загружаются только ключи NVIDIA/GROQ/CARTESIA/FISH/OPENROUTER. Посторонние (например,
   `ELEVENLABS_API_KEY` в переменных Windows) игнорируются.
 * Значение ключа доступно только через `ApiKey.reveal()` в момент запроса. В `repr`, GUI и
   логах показываются метка (`GROQ #2`), отпечаток (8 символов sha256) и статус. Каждое
@@ -103,7 +104,9 @@ OPENROUTER_API_KEY_1="..."
 
 STT: `[stt] order = groq → cartesia → nvidia`. NVIDIA Riva (gRPC) отключена по умолчанию:
 при проверке все function id ответили NOT_FOUND или DEADLINE_EXCEEDED.
-TTS: `[tts] order = cartesia → pyttsx3` (офлайн). Голоса Cartesia подбираются по языку
+TTS: `[tts] order = fish → cartesia → pyttsx3` (офлайн). Fish Audio (`voice/fish_tts.py`) говорит, только если его
+голос выбран; вызывается лишь бесплатная модель `s2.1-pro-free`, звук играет по мере создания (первый звук ~0,4 с).
+Голоса для списка: `[tts.fish] voices`. Голоса Cartesia подбираются по языку
 текста (ru/uk/en/es…).
 
 ## 4. Четыре слоя памяти (SQLite, `data/database/assistant.db`, схема v2)

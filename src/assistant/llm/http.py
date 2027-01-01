@@ -198,6 +198,31 @@ def post_json_for_bytes(
     )
 
 
+def open_json_stream(url: str, payload: dict[str, Any], *, timeout: float = DEFAULT_TIMEOUT,
+                     headers: dict[str, str] | None = None) -> Any:
+    """POST JSON and return the open response: the body is read piece by piece with :func:`read_piece`."""
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
+        "User-Agent": USER_AGENT, "Content-Type": "application/json", **(headers or {})})
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            detail = ""
+        raise error_for_status(exc.code, detail, _headers_dict(exc.headers)) from exc
+    except OSError as exc:  # URLError, timeouts and connection errors
+        raise ProviderUnavailable(f"connection failed: {exc}") from exc
+
+
+def read_piece(resp: Any, size: int = 65536) -> bytes:
+    """What has arrived so far (at most ``size``); b"" at the end."""
+    try:
+        return resp.read1(size)
+    except (OSError, http.client.HTTPException) as exc:
+        raise ProviderUnavailable(f"connection lost: {exc}") from exc
+
+
 def encode_multipart(
     fields: Sequence[tuple[str, str]],
     files: Sequence[tuple[str, str, bytes, str]],

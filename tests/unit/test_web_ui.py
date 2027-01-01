@@ -346,11 +346,15 @@ class FakeOverlay:
 
         class Page(QWidget):
             appear, follow, leave = (getattr(overlay.ListenOverlay, n) for n in ("appear", "follow", "leave"))
+            _fit, preview = overlay.ListenOverlay._fit, overlay.ListenOverlay.preview
 
         self.sent = sent = []
         self.w = w = Page()
         w.api = type("Api", (), {"state": staticmethod(lambda: {"scene": "wait"})})
         w.bridge = type("Bridge", (), {"push": staticmethod(lambda kind, data: sent.append(kind))})
+        w.editing = w._previewing = False
+        w.scale = 1.0
+        w._hover = QTimer(w)
         w._spoke, w._leave = False, QTimer(w, singleShot=True)
         w._leave.timeout.connect(w.leave)
         w._gone = QTimer(w, singleShot=True, interval=30)
@@ -374,6 +378,25 @@ def test_overlay_comes_listens_and_goes(monkeypatch, qapp) -> None:  # noqa: F81
     assert fake.sent == ["appear", "leave", "appear"] and fake.w.isVisible()
     fake.w.follow("wait")
     assert wait_until(qapp, lambda: not fake.w.isVisible(), 3)
+
+
+def test_slider_shows_the_figure_in_its_new_size(monkeypatch, qapp) -> None:  # noqa: F811
+    pytest.importorskip("PySide6.QtWebEngineWidgets")
+    fake = FakeOverlay(monkeypatch, qapp)
+    fake.w.preview(1.2)
+    fake.w.preview(9)
+    assert fake.w.scale == 2.0 and fake.sent == ["appear", "size", "size"]
+    assert 0 < fake.w._leave.remainingTime() <= 1600  # goes away by itself
+    fake.w.appear()  # Win+Alt meanwhile: now he listens
+    fake.w.follow("listen")
+    fake.w.preview(0.5)
+    assert not fake.w._leave.isActive()
+    fake.w.hide()
+
+
+def test_size_of_the_figure_is_kept(window) -> None:
+    call(window, "overlay.resize", 1.5)
+    assert call(window, "overlay.scale") == 1.5 == call(window, "settings")["overlay_scale"]
 
 
 def test_hotkey_shows_the_overlay_and_never_the_window(window, monkeypatch) -> None:

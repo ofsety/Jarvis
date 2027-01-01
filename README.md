@@ -18,6 +18,7 @@ commands. In English, Jarvis answers and speaks (say "Hey Jarvis"), but the inte
 
 **Voice**
 - Wake word "Jarvis", recognized on your computer. Nothing is sent anywhere until it hears the word.
+- Greetings when you call him, by the time of day, tone and style; add your own or turn them off in the settings.
 - `Win+Alt` from any program: speak without opening the window. A small figure appears over the desktop and shows what
   Jarvis hears and does. `Win+Alt+Ctrl` opens the window as well.
 - Interrupt it by simply talking, also with speakers: its own voice is removed from the microphone signal.
@@ -126,6 +127,14 @@ OPENROUTER_API_KEY_1="sk-or-..."
 | NVIDIA | larger models | [build.nvidia.com](https://build.nvidia.com) |
 | Cartesia | natural voice | [play.cartesia.ai](https://play.cartesia.ai) |
 | OpenRouter | reserve, only `:free` models | [openrouter.ai](https://openrouter.ai) |
+
+Voices from the [fish.audio](https://fish.audio) library work too (free model): add `FISH_API_KEY_1`, and the ids of the
+voices to `~/.config/jarvis/jarvis.toml`; then pick one in the list of voices on Home.
+
+```toml
+[tts.fish]
+voices = ["<id from the address of the voice>"]
+```
 
 Without a Cartesia key Jarvis speaks with the voices installed in Windows. For speech recognition you need a Groq or a
 Cartesia key. Restart Jarvis after changing the file.

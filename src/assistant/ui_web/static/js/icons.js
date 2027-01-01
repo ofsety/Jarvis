@@ -1,4 +1,4 @@
-/* Own icon set. Every icon leans toward the cursor and has its own small move on hover. */
+/* Own icon set. The icons stand still: what moves with the cursor reads as trembling. */
 (function () {
   "use strict";
   const P = (d, cls) => `<path d="${d}"${cls ? ` class="${cls}"` : ""}/>`;
@@ -48,91 +48,4 @@
     svg.innerHTML = ICONS[name] || ICONS.home;        // constants from this file only
     return svg;
   };
-
-  const spin = (t, deg = 360, ms = 620) => ({ targets: t, rotate: [0, deg], duration: ms, ease: "outExpo" });
-  const draw = (svg, sel) => {
-    svg.querySelectorAll(sel).forEach((el, i) => {
-      const len = el.getTotalLength ? el.getTotalLength() : 60;
-      el.style.strokeDasharray = len;
-      J.animate(el, { strokeDashoffset: [len, 0], duration: 520, delay: i * 90, ease: "inOutQuad", onComplete: () => { el.style.strokeDasharray = ""; el.style.strokeDashoffset = ""; } });
-    });
-  };
-  const hop = (svg, sel, y = -3) => J.animate(svg.querySelectorAll(sel), { translateY: [0, y, 0], duration: 460, delay: anime.stagger(80), ease: "inOutQuad" });
-  const swing = (svg, sel, deg) => J.animate(svg.querySelectorAll(sel), { rotate: [0, deg, -deg * .7, deg * .4, 0], duration: 760, ease: "inOutSine" });
-  const slide = (svg, sel, x) => J.animate(svg.querySelectorAll(sel), { translateX: [0, x, 0], duration: 520, delay: anime.stagger(70), ease: "inOutQuad" });
-  const turn = (svg, sel, deg) => { const o = spin(null, deg); delete o.targets; J.animate(svg.querySelectorAll(sel), o); };
-
-  const PLAY = {
-    home: (s) => J.animate(s, { rotate: [0, 180], duration: 800, ease: "outExpo", onComplete: () => { s.style.rotate = ""; s.style.transform = ""; } }),
-    chat: (s) => hop(s, ".a"), mic: (s) => hop(s, ".a", -2.5),
-    model: (s) => { hop(s, ".a", -2.5); J.animate(s.querySelector(".c"), { translateY: [0, 2.5, 0], duration: 460, ease: "inOutQuad" }); },
-    tools: (s) => swing(s, "path", 22), memory: (s) => hop(s, ".a", 3), activity: (s) => draw(s, ".a"), logs: (s) => draw(s, ".a"),
-    look: (s) => J.animate(s.querySelectorAll(".a,.b"), { scale: [1, .8, 1.06, 1], duration: 560, ease: "inOutQuad" }),
-    settings: (s) => { slide(s, ".a", 6); slide(s, ".b", -6); }, send: (s) => hop(s, ".a", -4), plus: (s) => turn(s, ".a", 180),
-    search: (s) => swing(s, ".a", 14), trash: (s) => swing(s, ".a", -10), edit: (s) => { swing(s, ".a", 9); draw(s, ".b"); },
-    copy: (s) => slide(s, ".a", 2.5), close: (s) => turn(s, ".a", 90), check: (s) => draw(s, ".a"), chevron: (s) => hop(s, ".a", 2.5),
-    mail: (s) => draw(s, ".a"), weather: (s) => { turn(s, ".rays", 90); slide(s, ".b", 2.5); },
-    bell: (s) => { swing(s, ".a", 14); slide(s, ".b", 3); }, screen: (s) => J.animate(s.querySelector(".a"), { translateY: [0, 5.5, 0], duration: 700, ease: "inOutSine" }),
-    music: (s) => hop(s, "path,circle", -2.5), cpu: (s) => J.animate(s.querySelector(".a"), { scale: [1, .4, 1.2, 1], duration: 560, ease: "inOutQuad" }),
-    file: (s) => draw(s, ".a"), play: (s) => slide(s, ".a", 3), key: (s) => swing(s, ".a", 16), refresh: (s) => turn(s, ".a", 180), arrow: (s) => slide(s, ".a", 4),
-    stop: (s) => J.animate(s.querySelector(".a"), { rotate: [0, 90], duration: 420, ease: "outBack" }), telegram: (s) => slide(s, ".a", 3), up: (s) => hop(s, ".a"), down: (s) => hop(s, ".a", 3),
-  };
-  J.playIcon = (svg) => {
-    if (!svg || svg._busy || !J.moves()) return;
-    svg._busy = true; setTimeout(() => (svg._busy = false), J.style() === "pixel" ? 700 : 1100);
-    if (J.style() === "classic") {        // the icon is drawn again, with light
-      svg.querySelectorAll("path,circle,rect,line,polyline,polygon,ellipse").forEach((p, i) => {
-        if (!p.getTotalLength || p.classList.contains("fill")) return;
-        const len = p.getTotalLength(); if (len < 1) return;
-        p.style.strokeDasharray = len;
-        anime.animate(p, { strokeDashoffset: [len, 0], duration: 760, delay: i * 70, ease: "inOutSine", onComplete: () => { p.style.strokeDasharray = p.style.strokeDashoffset = ""; } });
-      });
-      return;
-    }
-    if (J.own().playIcon) { J.own().playIcon(svg); return; }
-    (PLAY[svg.dataset.icon] || ((s) => hop(s, "path")))(svg);
-  };
-
-  document.addEventListener("pointerover", (e) => {
-    const host = e.target.closest && e.target.closest("[data-ico]");
-    if (!host || host.contains(e.relatedTarget)) return;
-    J.playIcon(host.querySelector(".ico"));
-  });
-
-  // Magnet: icons near the cursor lean toward it, with a little inertia.
-  const REACH = 110, FEEL = { pixel: [5, .22], classic: [2.2, .12] };
-  let mouse = null, raf = 0;
-  const pulled = new Map();
-  function frame() {
-    raf = 0;
-    let moving = false;
-    const [PULL, INERTIA] = FEEL[J.style()] || J.own().feel || FEEL.classic;
-    const live = mouse && J.moves() ? document.querySelectorAll("[data-ico] > .ico") : [];
-    const seen = new Set();
-    live.forEach((el) => {
-      const host = el.parentElement.getBoundingClientRect();
-      const st0 = pulled.get(el) || { x: 0, y: 0 };
-      const box = el.getBoundingClientRect();
-      if (!box.width) return;
-      const cx = box.left + box.width / 2 - st0.x, cy = host.top + host.height / 2;
-      const dx = mouse.x - cx, dy = mouse.y - cy, d = Math.hypot(dx, dy);
-      if (d < REACH || pulled.has(el)) {
-        const k = d < REACH ? (1 - d / REACH) * PULL / Math.max(d, 14) : 0;
-        st0.tx = dx * k; st0.ty = dy * k; st0.near = d < REACH ? (1 - d / REACH) ** 1.6 : 0; pulled.set(el, st0); seen.add(el);
-      }
-    });
-    pulled.forEach((st, el) => {
-      if (!el.isConnected) return pulled.delete(el);
-      if (!seen.has(el)) { st.tx = 0; st.ty = 0; st.near = 0; }
-      st.x += (st.tx - st.x) * INERTIA; st.y += (st.ty - st.y) * INERTIA; st.n = (st.n || 0) + (st.near - (st.n || 0)) * INERTIA;
-      if (Math.abs(st.x) + Math.abs(st.y) < .05 && !st.tx && !st.ty) { el.style.translate = ""; el.style.removeProperty("--near"); pulled.delete(el); return; }
-      if (J.style() === "classic") el.style.setProperty("--near", st.n.toFixed(3));
-      el.style.translate = `${st.x.toFixed(2)}px ${st.y.toFixed(2)}px`;
-      if (Math.abs(st.tx - st.x) + Math.abs(st.ty - st.y) > .05) moving = true;
-    });
-    if (moving) raf = requestAnimationFrame(frame);
-  }
-  const wakeUp = () => { if (!raf) raf = requestAnimationFrame(frame); };
-  document.addEventListener("pointermove", (e) => { mouse = { x: e.clientX, y: e.clientY }; wakeUp(); }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { mouse = null; wakeUp(); });
 })();

@@ -114,6 +114,8 @@ class VoiceChannel:
         last: TTSResult | None = None
         player = self._player
         queued = hasattr(player, "enqueue")  # next sentence is synthesized while this one plays
+        if queued and getattr(self._tts, "streams", False):
+            kwargs = {**kwargs, "on_audio": self._play_piece}
         try:
             for chunk in split_for_speech(text) or [text.strip()]:
                 if self._interrupt_event.is_set():
@@ -143,6 +145,16 @@ class VoiceChannel:
             return TTSResult(success=False, error=str(exc))
         finally:
             self._speaking = False
+
+    def _play_piece(self, wav: bytes) -> bool:
+        """A part of a phrase that is still being made. False: nobody listens any more."""
+        if self._interrupt_event.is_set():
+            return False
+        self._player.enqueue(wav)
+        if self._interrupt_event.is_set():  # stopped at this very moment
+            self._player.stop()
+            return False
+        return True
 
     def play_wav(self, wav: bytes, block: bool = True) -> bool:
         """Play ready audio (a Telegram voice message) like speech: barge-in and

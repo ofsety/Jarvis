@@ -143,7 +143,19 @@ server = "grpc.nvcf.nvidia.com:443"
 function_id = ""
 
 [tts]
-order = ["cartesia", "pyttsx3"]
+order = ["fish", "cartesia", "pyttsx3"]
+
+# Chosen voice per language when it is not one of Cartesia: ru = "fish:<id>"
+# (written by the list of voices on Home).
+[tts.choice]
+
+[tts.fish]
+# Free model; the paid ones are not called (policy.allow_paid). Its successor
+# s3-pro-free took 53 s for a sentence on 2027-01-01.
+model = "s2.1-pro-free"
+latency = "low"
+# Voices of https://fish.audio to offer: ids from the address of the voice.
+voices = []
 
 [tts.cartesia]
 model = "sonic-3"
@@ -164,7 +176,16 @@ length = "normal"        # chat: short | normal | detailed
 voice_length = "short"   # spoken answers: short | normal | detailed
 tone = "friendly"        # friendly | business | butler | casual
 address = "ty"           # ty (на «ты») | vy (на «вы»)
+sir = "no"               # "yes": he calls you «сэр»
 custom = ""              # your own rules, e.g. "без эмодзи, не извиняйся"
+# The interface style "classic" has its own tone, address and sir (business, vy, yes);
+# what you pick while it is on is kept in [style.by_style.classic].
+
+# --- What he says when you call him (Win+Alt or only «Джарвис») ---------------
+[greetings]
+enabled = true
+builtin = true           # greetings of the program, put together from parts
+custom = []              # your own, up to 12: ["С возвращением, командир."]
 
 # --- «Помоги с этим», «что на экране?» (free tiers) --------------------------
 # First model that answers wins. text_chain reads the names of the buttons and
@@ -213,7 +234,8 @@ wake_threshold = 0.5
 # Silence that ends a phrase, ms.
 end_silence_ms = 900
 # Listen this long for speech after «Джарвис», Win+Alt or an answer; then
-# stop listening (a short sound) until the wake word again.
-continuation_s = 8
+# stop listening (a short sound) until the wake word again. The same when there
+# is sound but not one clear word in it for that long.
+continuation_s = 4
 # Start listening for "Hey Jarvis" when the app starts.
 autostart = false

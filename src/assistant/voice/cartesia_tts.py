@@ -101,7 +101,7 @@ class CartesiaTTS(TTSProvider):
         return self.pool.has_usable_key()
 
     def set_voice(self, voice_id: str, language: str = "ru") -> bool:
-        if not voice_id:
+        if not voice_id or ":" in voice_id:  # «fish:…» is a voice of another provider
             return False
         self.voices[language] = voice_id
         return True
@@ -149,7 +149,9 @@ class CartesiaTTS(TTSProvider):
         if not text or not text.strip():
             return TTSResult(success=False, error="empty text")
         language = str(kwargs.get("language") or "") or self._language_of(text)
-        voice = str(kwargs.get("voice_id") or "") or self.voice_for(language)
+        voice = str(kwargs.get("voice_id") or "")
+        if not voice or ":" in voice:
+            voice = self.voice_for(language)
         if not voice:
             return TTSResult(success=False, error=f"no Cartesia voice for '{language}'")
         payload: dict[str, Any] = {

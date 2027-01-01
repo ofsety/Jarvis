@@ -183,6 +183,7 @@ class MainWindow(QMainWindow):
         self.voice.updated.connect(lambda: api.push("voice", {}))
         self.voice._hf_level.connect(self._push_level)
         self.voice._hf_exchange.connect(lambda role, text: api.push("heard", {"role": role, "text": text}))
+        self.voice.draft.connect(lambda news: api.push("draft", news))
         self._level_at = 0.0
 
     def _push_level(self, value: int) -> None:

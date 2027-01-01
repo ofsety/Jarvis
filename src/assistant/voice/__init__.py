@@ -78,7 +78,7 @@ def build_stt(providers=None, config: SpeechConfig | None = None,  # type: ignor
 
 
 def build_tts(providers=None, config: SpeechConfig | None = None, on_event=None) -> FallbackTTS:  # type: ignore[no-untyped-def]
-    """TTS chain from ``[tts] order``: Cartesia -> pyttsx3 (offline)."""
+    """TTS chain from ``[tts] order``: Fish (only if its voice was chosen) -> Cartesia -> pyttsx3 (offline)."""
     from assistant.llm.factory import build_providers
     from assistant.voice.cartesia_tts import CartesiaTTS
 
@@ -87,7 +87,15 @@ def build_tts(providers=None, config: SpeechConfig | None = None, on_event=None)
     speech = config or SpeechConfig()
     chain: list[TTSProvider] = []
     for name in tts_cfg.get("order", ["cartesia", "pyttsx3"]):
-        if name == "cartesia":
+        if name == "fish":
+            from assistant.voice.fish_tts import FishTTS
+
+            f = dict(tts_cfg.get("fish", {}))
+            chain.append(FishTTS(ps.pool("fish"), model=str(f.get("model", "s2.1-pro-free")),
+                                 latency=str(f.get("latency", "low")), voices=list(f.get("voices", [])),
+                                 choice=dict(tts_cfg.get("choice", {})), allow_paid=ps.config.allow_paid,
+                                 config=speech))
+        elif name == "cartesia":
             c = dict(tts_cfg.get("cartesia", {}))
             chain.append(CartesiaTTS(
                 ps.pool("cartesia"),

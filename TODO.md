@@ -213,3 +213,9 @@
 - [ ] Telegram: proactive incoming-message notifications (summary on request already works: telegram_unread)
 - [ ] Claude Code: stream progress (`--output-format stream-json`) into the Activity page
 - [x] «Помоги мне с этим» / «сделай сам»: the open window read through UI Automation, frame around the button, steps with confirmations (D38)
+- [x] Text of the phrase under the Win+Alt figure, editable before sending; a click on the figure stops Jarvis (D39)
+- [x] Size of the Win+Alt figure: a slider in the settings, the figure follows it live
+- [x] Fish Audio voices (free model, streamed), a style can bring its own voice
+- [x] «Стоп» failed with an error while Jarvis spoke: fixed
+- [x] Greetings at the call: put together from parts, own ones, off; «сэр»; a formal manner in the classic style (D40)
+- [x] Nothing in the page moves with the cursor any more (it read as trembling)

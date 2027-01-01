@@ -245,3 +245,22 @@ same grid of lines, so nothing jumps. Each frame waits for the graphics card
 (gl.finish): otherwise Qt sometimes took the page before the figure was on it,
 an empty frame in about every third opening. The shader of the other style is
 compiled in the background after the start, it takes over a second.
+## D39. The phrase is shown by two recognizers
+Vosk is already loaded for the wake word, so it types the words at once; Whisper
+corrects them at every pause of 0.3 s, at most 12 times a minute (20 are free).
+The last correction is usually the whole phrase, so showing the text made the
+answer faster: nothing is left to recognize when the phrase ends. A click on the
+text takes the phrase back only before the first action; after it a second
+sending could do the same thing twice. Windows has no window that is
+click-through only in places: the cursor is compared with two places every
+30 ms and the flags of the window follow it.
+## D40. A greeting is made of recorded parts and never waited for
+Each part («Добрый вечер, сэр.», «Чем могу быть полезен?») is synthesized once
+per voice and kept in data/cache/greetings, so 14 recordings give dozens of
+greetings, sound at once and do not spend the free quota. Without a recording
+Jarvis just listens. Full greeting once in a part of the day or after two
+hours, otherwise one or two words; «Джарвис, <request>» gets none.
+## D41. Nothing moves with the cursor
+Icons leaned to the cursor and were drawn anew on hover. Measured in frames of
+the own window: 35 of 110 had changes far from the cursor, now none. Hover
+changes color only.

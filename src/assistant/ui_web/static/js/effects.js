@@ -1,17 +1,8 @@
-/* How each style answers the hand. «Пиксель» jumps in whole pixels (icons.js, home.js);
-   «Классика» carries a lamp under the cursor and sends rings of light. */
+/* How each style answers the hand. Only a click moves something: a page that shifts
+   with the cursor reads as trembling. «Классика» sends rings of light. */
 (function () {
   "use strict";
-  const LIT = ".btn,.icon-btn,.side a,.asks button,.font,.select-face,.talk";
   let press = { x: innerWidth * .5, y: innerHeight * .4 };
-
-  document.addEventListener("pointermove", (e) => {
-    if (J.style() !== "classic") return;
-    const el = e.target.closest && e.target.closest(LIT);
-    if (!el) return;
-    const b = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${e.clientX - b.left}px`); el.style.setProperty("--my", `${e.clientY - b.top}px`);
-  }, { passive: true });
 
   document.addEventListener("pointerdown", (e) => {
     press = { x: e.clientX, y: e.clientY };

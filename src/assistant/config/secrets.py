@@ -37,7 +37,7 @@ _KEY_RE = re.compile(r"^([A-Z][A-Z0-9]*?)_API_KEY(?:_(\d+))?$")
 _LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 
 #: Providers whose keys are loaded by default.
-SUPPORTED_PROVIDERS: tuple[str, ...] = ("NVIDIA", "GROQ", "CARTESIA", "OPENROUTER")
+SUPPORTED_PROVIDERS: tuple[str, ...] = ("NVIDIA", "GROQ", "CARTESIA", "OPENROUTER", "FISH")
 
 _registered_secrets: set[str] = set()
 _lock = threading.Lock()

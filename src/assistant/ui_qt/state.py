@@ -37,6 +37,7 @@ class UiState(QObject):
         ui = dict(app.config.raw.get("ui", {}) or {})
         packs.install()
         self.look = Look.from_config(ui)
+        self._style_voice()
         visual = str(ui.get("visual") or "sphere")
         self.visual = visual if visual in VISUAL_MODES else "sphere"
         self.state = "idle"
@@ -92,6 +93,8 @@ class UiState(QObject):
         if new == old:
             return
         self.look = new
+        if new.style != old.style:
+            self._style_voice()
         self.app.config.raw.setdefault("ui", {}).update(new.to_config())
         save_user_overrides({"ui": new.to_config()})
         if (new.accent, new.base) != (old.accent, old.base) and not self.widgets_hidden:
@@ -99,6 +102,13 @@ class UiState(QObject):
         if new.accent != old.accent:
             self.accent_changed.emit(new.accent)
         self.look_changed.emit(new)
+
+    def _style_voice(self) -> None:
+        from assistant.ui_web import packs
+
+        use = getattr(self.app, "use_style_voice", None)
+        if use is not None:
+            use(self.look.style, packs.voices_of(self.look.style))
 
     def set_visual(self, mode: str) -> None:
         if mode not in VISUAL_MODES or mode == self.visual:

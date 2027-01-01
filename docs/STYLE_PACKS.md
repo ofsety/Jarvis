@@ -39,6 +39,8 @@ and no access to files, but it can call everything the page can. Install only pa
 | `bases` | base colors of the pack. Without them the style takes the built-in ones |
 | `base` | the one it starts with |
 | `use_bases` | which base colors can be chosen, if not simply its own |
+| `voice` | the voice Jarvis has in this style, for each language: `{"en": "fish:<id>"}` or an id of Cartesia. Another voice picked while this style is on is kept for this style only |
+| `greetings` | what Jarvis may say when he is called in this style, up to 8 short phrases for each language: `{"en": ["The ice holds."]}` |
 | `rename` | other names for the built-in styles: `{"classic": "Moon"}` |
 | `former` | older keys in the settings: `{"old-key": "ice"}` keeps what was chosen under the old key |
 
@@ -57,11 +59,9 @@ The script may describe how the style moves. Every field is optional:
 J.packs.ice = {
   spring: { duration: .9, ease: [.22, 1, .36, 1] },   // Motion options for controls
   slow: 2400,                                         // drawing the chart, ms
-  feel: [3, .06],                                     // how far and how fast icons lean to the cursor
   seat: { x: .5, size: .275 },                        // place of the figure on the Home page
   overlay: { ms: 1000, ease: "outCubic", y: 26 },     // how the figure over the desktop comes in
   type(el, text) { el.textContent = text; },          // how new text appears
-  playIcon(svg) { /* the move of an icon on hover */ },
 };
 ```
 

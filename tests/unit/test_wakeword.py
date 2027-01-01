@@ -6,6 +6,7 @@ openWakeWord + Silero VAD models (offline) over a recorded fixture
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 import wave
@@ -426,7 +427,7 @@ class TestHandsFreeActivation:
         loop.activate("hotkey")
         assert listener.started and listener.listen_calls == []
         listener.on_event(("ready", ["vosk", "openwakeword"]))
-        assert listener.listen_calls == [8.0]
+        assert listener.listen_calls == [4.0]
         assert loop.engines == ["vosk", "openwakeword"]
         assert states[-1] == "recording" and _silent_cues == ["listen"]
         loop.stop()
@@ -437,7 +438,7 @@ class TestHandsFreeActivation:
         loop.start()
         channel.is_speaking = True
         loop.activate()
-        assert channel.stopped == 1 and listener.listen_calls == [8.0]
+        assert channel.stopped == 1 and listener.listen_calls == [4.0]
         loop.stop()
 
     def test_wake_disabled_means_hotkey_only_state(self) -> None:
@@ -459,7 +460,7 @@ class TestHandsFreeActivation:
         loop = HandsFreeLoop(agent, channel, listener, cues=False, wake_phrases=("джарвис",))
         loop.start()
         listener.on_event(("utterance", b"\x00\x00", "wake_kw"))
-        assert wait(lambda: listener.listen_calls == [8.0])
+        assert wait(lambda: listener.listen_calls == [4.0])
         assert agent.messages == []
         loop.stop()
 
@@ -513,3 +514,45 @@ class TestVoiceConfirmation:
         assert loop.in_turn() is False
         assert loop.confirm("Удалить?") is None
         loop.stop()
+
+
+@pytest.mark.skipif(not (vosk_ready() and models_ready()), reason="vosk / VAD models not downloaded")
+class TestGivesUp:
+    """Called by the user, then silence or sound without words: he stops after 4 s by himself."""
+
+    def run(self, said: str, *, live_text: bool = False, source: str = "hotkey", seconds: float = 6) -> tuple[list[tuple], float]:
+        from types import SimpleNamespace
+
+        from assistant.voice.wakeword import FrameProcessor
+
+        proc = FrameProcessor(WakeConfig(engines=("vosk",), live_text=live_text))
+        proc.vad = SimpleNamespace(predict=lambda *a, **k: 0.0 if said is None else 0.9, reset_states=lambda: None)
+        proc.draft.rec = SimpleNamespace(AcceptWaveform=lambda d: False, Reset=lambda: None,
+                                         PartialResult=lambda: json.dumps({"partial": said or ""}))
+        proc.core.listen_now(4, source, None, 30)
+        events: list[tuple] = []
+        for i in range(int(seconds / 0.08)):
+            new = proc.step(b"\0" * 2 * FRAME, i * 0.08)
+            events += new
+            if any(e[0] == "armed" for e in new):
+                return events, (i + 1) * 0.08
+        return events, seconds
+
+    def test_silence(self) -> None:
+        events, after = self.run(None)
+        assert ("no_speech", "hotkey") in events and after == pytest.approx(4, abs=0.1)
+
+    @pytest.mark.parametrize("said", ["", "а", "джарвис"])
+    @pytest.mark.parametrize("live_text", [True, False])
+    def test_sound_without_words(self, said, live_text) -> None:
+        events, after = self.run(said, live_text=live_text)
+        assert ("no_speech", "hotkey", "unclear") in events and after == pytest.approx(4, abs=0.1)
+        assert "utterance" not in kinds(events)
+
+    def test_clear_words_are_not_cut(self) -> None:
+        events, _ = self.run("открой браузер")
+        assert "no_speech" not in kinds(events) and "words" not in kinds(events)
+
+    def test_yes_no_and_editing_wait_as_before(self) -> None:
+        for source in ("confirm", "voice_note", "edit", "ptt"):
+            assert "no_speech" not in kinds(self.run("", source=source)[0])
